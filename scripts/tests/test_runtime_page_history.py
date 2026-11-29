@@ -56,3 +56,20 @@ class RuntimePageHistoryTests(unittest.TestCase):
                  'Project customer-facing contracts (openapi-public, Spec #1285 R1)',
                  'Validate page references', 'Check formal artifact readiness before publication']
         self.assertEqual([name for name in names if name in order], order)
+
+    def test_only_confirmed_gaps_are_reused_for_exact_scheduled_inputs(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/pull-openapi.yml'
+        jobs = yaml.safe_load(path.read_text())['jobs']
+        plan = {s.get('id'): s for s in jobs['plan']['steps']}
+        compose = {s.get('name'): s for s in jobs['compose']['steps']}
+        lookup = plan['history_record']
+        save = compose['Remember this history gap for identical scheduled inputs']
+        prefix = 'pull-openapi-history-v1-${{ github.sha }}-'
+        self.assertEqual(lookup['with']['key'], prefix + '${{ steps.live.outputs.artifact_revision }}')
+        self.assertEqual(save['with']['key'], prefix + '${{ steps.history_revision.outputs.revision }}')
+        self.assertNotIn('restore-keys', lookup['with'])
+        self.assertIn("github.event_name == 'schedule'", lookup['if'])
+        self.assertIn("steps.history_revision.outcome == 'success'", save['if'])
+        revision = compose['Identify the acquired revision with confirmed missing pages']
+        self.assertIn("steps.history_report.outcome == 'success'", revision['if'])
+        self.assertIn("select(.missing_pages | length > 0)", revision['run'])
