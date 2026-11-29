@@ -75,7 +75,10 @@ jobs:
           if [ "$BASE_CURRENT" = false ]; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             echo 'Main advanced while this run was queued; waiting for a new scheduled run.' >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$AVAILABLE" = true ] && [ "$DONE" != true ]; then
+          elif [ "$AVAILABLE" != true ]; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'Live contract unavailable; the next scheduled run retries.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$DONE" != true ]; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
             echo "Contract generation $GENERATION or Docs inputs changed; rebuilding mirrors." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -113,8 +116,6 @@ jobs:
           python-version: '3.12'
       # PyYAML 6.0.4 regresses nested merge overrides; keep publication on the tested reader.
       - run: pip install 'PyYAML==6.0.3' 'jsonschema>=4.23,<5' 'openapi-spec-validator>=0.7,<0.8'
-      - name: Test composition and preservation rules
-        run: python -m unittest discover -s scripts/tests -v
       - name: Acquire one complete fresh immutable Runtime release
         # Transient network errors and a release published mid-read are retried.
         run: |
@@ -123,7 +124,7 @@ jobs:
             if python scripts/fetch_runtime_release.py --current --output /tmp/formal-runtime-facts; then
               exit 0
             fi
-            sleep $((attempt * 20))
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
           done
           exit 1
       - name: Select the verified Runtime publication mode
@@ -131,6 +132,21 @@ jobs:
         run: |
           mode=$(python scripts/runtime_publication.py mode --facts-dir /tmp/formal-runtime-facts)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - name: Check historical pages against the verified canonical Runtime
+        id: history
+        if: steps.runtime_mode.outputs.mode == 'canonical'
+        run: >-
+          python scripts/runtime_page_history.py --facts-dir /tmp/formal-runtime-facts
+          --report /tmp/runtime-page-history.json
+      - name: Retain affected page and operation identities
+        if: failure() && steps.history.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-page-history
+          path: /tmp/runtime-page-history.json
+          if-no-files-found: warn
+      - name: Test composition and preservation rules
+        run: python -m unittest discover -s scripts/tests -v
       - name: Restore attributed source maintenance evidence
         uses: actions/cache/restore@v4
         with:
@@ -211,12 +227,12 @@ jobs:
           if [ -f /tmp/formal-runtime-facts/tasks/catalog.json ]; then
             python scripts/sync_tasks.py --api https://api.aisa.one --runtime-input-dir /tmp/formal-runtime-facts
           fi
+      - name: 'Project customer-facing contracts (openapi-public, Spec #1285 R1)'
+        if: steps.pull.outputs.available == 'true'
+        run: python scripts/public_projection.py --write
       - name: Validate page references
         if: steps.pull.outputs.available == 'true'
         run: python scripts/validate_runtime_api_reference_slugs.py --generated-only
-      - name: Project customer-facing contracts (openapi-public, Spec #1285 R1)
-        if: steps.pull.outputs.available == 'true'
-        run: python scripts/public_projection.py --write
       - name: Check formal artifact readiness before publication
         if: steps.pull.outputs.available == 'true'
         env:
