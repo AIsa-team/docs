@@ -36,6 +36,12 @@ jobs:
           private-key: ${{ secrets.TOOL_ROUTER_DISPATCH_APP_PRIVATE_KEY }}
           owner: AIsa-team
           repositories: ${{ matrix.repository }}
+      - name: Diagnose a failed consumer token request
+        if: failure() && steps.token.outcome == 'failure'
+        env:
+          CONSUMER: ${{ matrix.repository }}
+        run: |
+          echo "::error::Consumer dispatch token unavailable for AIsa-team/$CONSUMER. For an installation 404, verify the configured GitHub App is installed on that repository. Also verify its default branch has the contract-updated receiver before retrying dispatch."
       - name: Dispatch published revision
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}

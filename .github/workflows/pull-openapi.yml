@@ -64,6 +64,20 @@ jobs:
           path: .cache/pull-openapi-done
           key: pull-openapi-done-${{ steps.live.outputs.input_key }}-${{ steps.live.outputs.publication_release }}
           lookup-only: true
+      - name: Look up a confirmed history gap for this exact scheduled revision
+        id: history_record
+        if: github.event_name == 'schedule' && steps.live.outputs.available == 'true' && steps.done.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/pull-openapi-history-run
+          key: pull-openapi-history-v1-${{ github.sha }}-${{ steps.live.outputs.artifact_revision }}
+      - name: Report the outstanding history gap
+        if: steps.history_record.outputs.cache-hit == 'true'
+        run: |
+          read -r run < .cache/pull-openapi-history-run
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "::error::The same Docs commit and immutable Runtime release still have missing historical page bindings. See $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run for the report."
+          exit 1
       - name: Decide
         id: decide
         env:
@@ -75,7 +89,10 @@ jobs:
           if [ "$BASE_CURRENT" = false ]; then
             echo 'changed=false' >> "$GITHUB_OUTPUT"
             echo 'Main advanced while this run was queued; waiting for a new scheduled run.' >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$AVAILABLE" = true ] && [ "$DONE" != true ]; then
+          elif [ "$AVAILABLE" != true ]; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'Live contract unavailable; the next scheduled run retries.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$DONE" != true ]; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
             echo "Contract generation $GENERATION or Docs inputs changed; rebuilding mirrors." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -113,8 +130,6 @@ jobs:
           python-version: '3.12'
       # PyYAML 6.0.4 regresses nested merge overrides; keep publication on the tested reader.
       - run: pip install 'PyYAML==6.0.3' 'jsonschema>=4.23,<5' 'openapi-spec-validator>=0.7,<0.8'
-      - name: Test composition and preservation rules
-        run: python -m unittest discover -s scripts/tests -v
       - name: Acquire one complete fresh immutable Runtime release
         # Transient network errors and a release published mid-read are retried.
         run: |
@@ -123,7 +138,7 @@ jobs:
             if python scripts/fetch_runtime_release.py --current --output /tmp/formal-runtime-facts; then
               exit 0
             fi
-            sleep $((attempt * 20))
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
           done
           exit 1
       - name: Select the verified Runtime publication mode
@@ -131,6 +146,37 @@ jobs:
         run: |
           mode=$(python scripts/runtime_publication.py mode --facts-dir /tmp/formal-runtime-facts)
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - name: Check historical pages against the verified canonical Runtime
+        id: history
+        if: steps.runtime_mode.outputs.mode == 'canonical'
+        run: >-
+          python scripts/runtime_page_history.py --facts-dir /tmp/formal-runtime-facts
+          --report /tmp/runtime-page-history.json
+      - name: Retain affected page and operation identities
+        id: history_report
+        if: failure() && steps.history.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-page-history
+          path: /tmp/runtime-page-history.json
+          if-no-files-found: error
+      - name: Identify the acquired revision with confirmed missing pages
+        id: history_revision
+        if: failure() && github.event_name == 'schedule' && steps.history_report.outcome == 'success'
+        run: |
+          revision=$(jq -er 'select(.missing_pages | length > 0) | .artifact_revision' /tmp/runtime-page-history.json)
+          [[ "$revision" =~ ^[a-f0-9]{64}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          mkdir -p .cache
+          echo "$GITHUB_RUN_ID" > .cache/pull-openapi-history-run
+      - name: Remember this history gap for identical scheduled inputs
+        if: failure() && steps.history_revision.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/pull-openapi-history-run
+          key: pull-openapi-history-v1-${{ github.sha }}-${{ steps.history_revision.outputs.revision }}
+      - name: Test composition and preservation rules
+        run: python -m unittest discover -s scripts/tests -v
       - name: Restore attributed source maintenance evidence
         uses: actions/cache/restore@v4
         with:
@@ -211,12 +257,12 @@ jobs:
           if [ -f /tmp/formal-runtime-facts/tasks/catalog.json ]; then
             python scripts/sync_tasks.py --api https://api.aisa.one --runtime-input-dir /tmp/formal-runtime-facts
           fi
+      - name: 'Project customer-facing contracts (openapi-public, Spec #1285 R1)'
+        if: steps.pull.outputs.available == 'true'
+        run: python scripts/public_projection.py --write
       - name: Validate page references
         if: steps.pull.outputs.available == 'true'
         run: python scripts/validate_runtime_api_reference_slugs.py --generated-only
-      - name: Project customer-facing contracts (openapi-public, Spec #1285 R1)
-        if: steps.pull.outputs.available == 'true'
-        run: python scripts/public_projection.py --write
       - name: Check formal artifact readiness before publication
         if: steps.pull.outputs.available == 'true'
         env:
@@ -249,16 +295,15 @@ jobs:
           SUPPLIER_VOCAB_JSON: ${{ secrets.SUPPLIER_VOCAB_JSON }}
           # Rollback switch only; unset means enforced.
           RELEASE_GATE_ENFORCE: ${{ vars.RELEASE_GATE_ENFORCE }}
-        run: >-
-          python scripts/release_gate.py
-          --facts-dir /tmp/formal-runtime-facts
-          --report docs/publication/release-gate.json
+        run: |
+          python scripts/release_gate.py --facts-dir /tmp/formal-runtime-facts --report /tmp/release-gate.json
+          cp /tmp/release-gate.json docs/publication/release-gate.json
       - name: Retain release gate report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: release-gate
-          path: docs/publication/release-gate.json
+          path: /tmp/release-gate.json
           if-no-files-found: ignore
       - name: Export the passed same-commit publication pointer
         if: steps.pull.outputs.available == 'true'
