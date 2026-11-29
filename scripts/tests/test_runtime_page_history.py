@@ -73,3 +73,12 @@ class RuntimePageHistoryTests(unittest.TestCase):
         revision = compose['Identify the acquired revision with confirmed missing pages']
         self.assertIn("steps.history_report.outcome == 'success'", revision['if'])
         self.assertIn("select(.missing_pages | length > 0)", revision['run'])
+
+    def test_only_the_current_runner_gate_report_can_be_uploaded(self):
+        path = Path(__file__).resolve().parents[2] / '.github/workflows/pull-openapi.yml'
+        steps = yaml.safe_load(path.read_text())['jobs']['compose']['steps']
+        gate = next(step for step in steps if 'python scripts/release_gate.py' in step.get('run', ''))
+        upload = next(step for step in steps if step.get('name') == 'Retain release gate report')
+        self.assertEqual(upload['with']['path'], '/tmp/release-gate.json')
+        self.assertIn('--report /tmp/release-gate.json', gate['run'])
+        self.assertIn('cp /tmp/release-gate.json docs/publication/release-gate.json', gate['run'])
