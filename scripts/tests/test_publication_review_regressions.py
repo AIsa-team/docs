@@ -161,8 +161,7 @@ class PublicationRaceTests(unittest.TestCase):
         # Supply generation/upload is separately tested; this fixture exercises
         # the actual two Git steps against a real concurrent remote main.
         return subprocess.run(['bash', '-e', '-c', script], cwd=candidate,
-                              env={**os.environ, 'GITHUB_OUTPUT': str(root / 'output'),
-                                   'CANDIDATE_COMMIT':outputs['candidate_commit'],
+                              env={**os.environ, 'CANDIDATE_COMMIT':outputs['candidate_commit'],
                                    'ASSESSED_BASE':outputs['assessed_base']}, capture_output=True, text=True)
 
     def test_concurrent_main_change_cannot_enter_unassessed_publication(self):
@@ -176,7 +175,6 @@ class PublicationRaceTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('Main changed after contract assessment', result.stderr)
             self.assertEqual(self.git(root, '--git-dir=remote.git', 'rev-parse', 'main'), concurrent)
-            self.assertFalse((root / 'output').exists())
 
     def test_unchanged_main_publishes_exact_assessed_graph(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -188,7 +186,8 @@ class PublicationRaceTests(unittest.TestCase):
             self.assertEqual(self.git(root, '--git-dir=remote.git', 'show', 'main:openapi/example.json'), 'assessed candidate')
             self.assertEqual(self.git(root, '--git-dir=remote.git', 'show', 'main:llms.txt'),
                              (candidate / 'llms.txt').read_text().strip())
-            self.assertIn('docs_commit=' + published, (root / 'output').read_text())
+            prepared = dict(line.split('=', 1) for line in (root / 'prepared').read_text().splitlines())
+            self.assertEqual(prepared['candidate_commit'], published)
             self.assertEqual(self.git(root, '--git-dir=remote.git', 'show', 'main:docs/publication/current.json'),
                              json.dumps({'contract_release': 'a'*64}))
             receipt = json.loads(self.git(root, '--git-dir=remote.git', 'show', 'main:docs/publication/release-origin.json'))

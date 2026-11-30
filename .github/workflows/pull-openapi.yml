@@ -109,7 +109,6 @@ jobs:
     # 14 minutes locally across stage, assess and export.
     timeout-minutes: 45
     outputs:
-      docs_commit: ${{ steps.publish.outputs.docs_commit }}
       completed: ${{ steps.completed.outputs.completed }}
       publication_release: ${{ steps.completed.outputs.publication_release }}
       input_key: ${{ steps.completed.outputs.input_key }}
@@ -392,7 +391,6 @@ jobs:
             exit 1
           fi
           git push origin HEAD:main
-          echo "docs_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Mark this input set completed
         id: completed
         # Only a run that could publish counts; dry runs and an unavailable
@@ -429,11 +427,3 @@ jobs:
         with:
           path: .cache/pull-openapi-done
           key: pull-openapi-done-${{ needs.compose.outputs.input_key }}-${{ needs.compose.outputs.publication_release }}
-
-  notify-consumers:
-    needs: compose
-    if: needs.compose.outputs.docs_commit != ''
-    uses: ./.github/workflows/dispatch-contract-consumers.yml
-    with:
-      docs_commit: ${{ needs.compose.outputs.docs_commit }}
-    secrets: inherit
