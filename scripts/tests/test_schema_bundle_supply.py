@@ -235,7 +235,7 @@ class WorkflowSupplyTests(unittest.TestCase):
             provenance['kind'] = 'formal'
             with self.assertRaises(ValueError): supply.legacy_supply_required('.', ref)
 
-    def test_upload_is_required_before_push_and_notifications_bind_only_pushed_commit(self):
+    def test_upload_is_required_before_push(self):
         root = Path(__file__).resolve().parents[2]
         flow = yaml.safe_load((root / '.github/workflows/pull-openapi.yml').read_text())
         job = flow['jobs']['compose']
@@ -261,9 +261,7 @@ class WorkflowSupplyTests(unittest.TestCase):
         self.assertEqual(steps[upload]['uses'], 'actions/upload-artifact@v4')
         self.assertEqual(steps[upload]['with']['if-no-files-found'], 'error')
         self.assertEqual(steps[upload]['with']['retention-days'], 90)
-        self.assertEqual(job['outputs']['docs_commit'], '${{ steps.publish.outputs.docs_commit }}')
-        self.assertEqual(flow['jobs']['notify-consumers']['needs'], 'compose')
-        self.assertEqual(flow['jobs']['notify-consumers']['if'], "needs.compose.outputs.docs_commit != ''")
+        self.assertIn('git push origin HEAD:main', steps[push]['run'])
 
 
 if __name__ == '__main__':

@@ -71,6 +71,5 @@ commit; current-head consumers continue reading the unchanged formal exports
 and evidence.
 
 Merge the reviewed page candidate through the normal Docs main website release.
-Do not invoke `dispatch-contract-consumers`, update Runtime `current`, or label
-this candidate a formal contract release. Continue missing-source work through
-the existing formal publication process separately.
+Continue missing-source work and any updates to Runtime `current` through the
+separate formal publication process.
