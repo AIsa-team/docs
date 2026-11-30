@@ -5042,7 +5042,7 @@
           }
         },
         "x-aisa-document": {
-          "facts_hash": "d4510ea9465173f2e65a74843963b7c95fa3c964bead279678ff046e79bef08a",
+          "facts_hash": "fc47ce885498d1e44ce845226ba6806c3a5d900a92bb3df7a21fe1e0034c2e31",
           "generator_version": "3",
           "protocol_version": "1",
           "schema_version": "1"
@@ -5060,6 +5060,8 @@
     "x-aisa-configured-paths": [
       "/apis/v1/people-data-labs/companies-enrich",
       "/apis/v1/people-data-labs/companies-search",
+      "/apis/v1/people-data-labs/company/enrich",
+      "/apis/v1/people-data-labs/company/search",
       "/apis/v1/people-data-labs/enrich-bulk-company-data",
       "/apis/v1/people-data-labs/enrich-bulk-person-data",
       "/apis/v1/people-data-labs/enrich-company-data",
@@ -5073,16 +5075,16 @@
     ],
     "x-aisa-document": {
       "composer_version": "31",
-      "facts_hash": "d4510ea9465173f2e65a74843963b7c95fa3c964bead279678ff046e79bef08a",
+      "facts_hash": "fc47ce885498d1e44ce845226ba6806c3a5d900a92bb3df7a21fe1e0034c2e31",
       "generator_version": "3",
       "protocol_version": "1",
       "response_pending": [],
       "schema_version": "1",
       "public_projection": {
         "version": "4",
-        "source_document_hash": "sha256:0c36f76b25ff7e5245db4edfc8af423a7ea8a56e07ced4bb37099fe2c6380a75"
+        "source_document_hash": "sha256:98564c2b68956289d0bca1cf385cb8cb1d3d84181474bb4f6420816f7c64cfed"
       },
-      "document_hash": "sha256:b047a4a35b822a224e270a10d79d983c99eea6cb5cfa276ba7185a701a3e3bb7"
+      "document_hash": "sha256:6d0332e3f45fe73cde4bb033a7d2d6db4f1db4012dfeaad4f569cba7da1eb50d"
     },
     "x-aisa-plans": {
       "builder": 1.0,
@@ -5789,6 +5791,453 @@
         "x-aisa-verification": {
           "state": "pending",
           "reason": "no_fixture"
+        }
+      }
+    },
+    "/apis/v1/people-data-labs/company/enrich": {
+      "post": {
+        "description": "Use when you have one company and want its firmographics, funding and headcount. Give it a domain, ticker or social profile if you possibly can - a bare name is the identifier most likely to miss.\n\n> **请求示例待验证。** 此接口的请求示例尚未在生产环境验证。静态示例用于说明请求格式，请替换为自己的参数。正式调用前，可用免费的报价模式（`X-AISA-Cost-Mode: quote`）查看预估费用。",
+        "operationId": "people-data-labs.company.enrich",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "provider": {
+                  "summary": "Official provider example; checked against AIsa request constraints",
+                  "value": {
+                    "website": "example.com"
+                  }
+                }
+              },
+              "schema": {
+                "additionalProperties": true,
+                "allOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "name": {}
+                        },
+                        "required": [
+                          "name"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "pdl_id": {}
+                        },
+                        "required": [
+                          "pdl_id"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "profile": {}
+                        },
+                        "required": [
+                          "profile"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "ticker": {}
+                        },
+                        "required": [
+                          "ticker"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "website": {}
+                        },
+                        "required": [
+                          "website"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "properties": {
+                  "country": {
+                    "description": "Country, one value. Never sufficient on its own.",
+                    "type": "string"
+                  },
+                  "data_include": {
+                    "description": "Comma-separated schema fields to return, dot notation for subfields, a leading `-` to exclude instead, `\"\"` for none. Use it to reduce response size.",
+                    "type": "string"
+                  },
+                  "include_if_matched": {
+                    "default": false,
+                    "description": "Return matching inputs: top-level matched for enrichment, or matched_on within Identify candidates.\n\nProvider reference: default false.",
+                    "type": "boolean"
+                  },
+                  "locality": {
+                    "description": "City, one value. Never sufficient on its own.",
+                    "type": "string"
+                  },
+                  "location": {
+                    "description": "Free-form location. Raises the likelihood of a name match; never sufficient on its own.",
+                    "type": "string"
+                  },
+                  "min_likelihood": {
+                    "default": 2,
+                    "description": "Refuse a match below this confidence, 1-10, default 2. At 2 the match is only 10-30% likely to be the record asked for. Raising it turns a weak match into a 404, which is the cheaper answer: a 404 is free here and a wrong record is not.\n\nProvider reference: minimum 1; maximum 10; default 2.",
+                    "type": "number",
+                    "x-alexandria-option-metadata": {
+                      "max": 10,
+                      "min": 1
+                    }
+                  },
+                  "name": {
+                    "description": "Company name, for example \"Google, Inc.\". The weakest identifier by a distance - an ambiguous name answers 404 rather than guessing - so prefer website, ticker or profile whenever you have one.",
+                    "type": "string"
+                  },
+                  "pdl_id": {
+                    "description": "PDL company id, or a LinkedIn company slug such as `google`. A hard override: sent alongside anything else, every other match input is ignored.",
+                    "type": "string"
+                  },
+                  "postal_code": {
+                    "description": "Postal code, one value. Never sufficient on its own.",
+                    "type": "string"
+                  },
+                  "profile": {
+                    "description": "Social profile URL, for example linkedin.com/company/google.",
+                    "type": "string"
+                  },
+                  "region": {
+                    "description": "State or region, one value. Never sufficient on its own.",
+                    "type": "string"
+                  },
+                  "required": {
+                    "description": "Boolean expression over required top-level output fields using AND, OR and parentheses. Fields used as matching inputs cannot also be required. Access depends on the key's field bundles.",
+                    "type": "string"
+                  },
+                  "street_address": {
+                    "description": "Street address, one value. Never sufficient on its own.",
+                    "type": "string"
+                  },
+                  "ticker": {
+                    "description": "Stock ticker.",
+                    "type": "string"
+                  },
+                  "titlecase": {
+                    "default": false,
+                    "description": "Return titlecased values. Responses are lowercase otherwise, which matters when the output is shown to a person rather than matched on.\n\nProvider reference: default false.",
+                    "type": "boolean"
+                  },
+                  "website": {
+                    "description": "Company domain. The most reliable single identifier.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "provider": {
+                    "description": "Published by the provider on 2026-09-30.",
+                    "summary": "Official provider example (illustrative)",
+                    "value": {
+                      "employee_count": 120,
+                      "id": "example-company",
+                      "industry": "computer software",
+                      "likelihood": 9,
+                      "location": {
+                        "country": "united states"
+                      },
+                      "name": "Example Company",
+                      "status": 200,
+                      "website": "example.com"
+                    }
+                  }
+                },
+                "schema": {
+                  "not": {
+                    "type": "null"
+                  },
+                  "x-aisa-schema-completeness": "documented-fields-only"
+                }
+              }
+            },
+            "description": "Full company record (only representative fields are listed here), with the schema fields at the TOP LEVEL beside `status` and `likelihood` - this endpoint does not wrap them in `data`. Fields the record has no value for come back null rather than absent.\n\nThe response contains the tool result directly.\n\n| Documented field | Provider type | Description |\n| --- | --- | --- |\n| `likelihood` | number | Match confidence, 1-10. |\n| `status` | number | HTTP-style status mirrored into the body: 200 for a match. The call itself already answers 404 on a miss, so this is only ever 200 here. |\n| `matched` | string[] | Matching inputs, present when include_if_matched is true. |\n| `id` | string | PDL company id, and the pdl_id every other company capability takes. |\n| `name` | string | Canonical name. |\n| `website` | string | Primary domain. |\n| `industry` | string | Industry. |\n| `size` | string | Headcount band. |\n| `employee_count` | number | Headcount. |\n| `location` | object | Headquarters, with locality, region, country, metro, street_address and postal_code under it. |\n| `total_funding_raised` | number | Total funding raised. |\n\n\nThese are the provider's documented fields. Field requiredness, nullability and nested object structures are specified only where the descriptions explicitly say so."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Error response; upstream passthrough responses may use provider formats"
+          }
+        },
+        "summary": "Company enrichment",
+        "tags": [
+          "People Data Labs"
+        ],
+        "x-aisa-capabilities": {
+          "idempotency": "Idempotency-Key",
+          "max_price": "X-AISA-Max-Price-USD",
+          "mpp": false,
+          "mpp_methods": [],
+          "quote": {
+            "header": "X-AISA-Cost-Mode",
+            "value": "quote"
+          },
+          "x402": false
+        },
+        "x-aisa-catalog-id": "people-data-labs",
+        "x-aisa-category": "people",
+        "x-aisa-constraints": {
+          "required_any_of": [
+            [
+              {
+                "in": "body",
+                "name": "option_name",
+                "selector": "/name"
+              },
+              {
+                "in": "body",
+                "name": "option_pdl_id",
+                "selector": "/pdl_id"
+              },
+              {
+                "in": "body",
+                "name": "option_profile",
+                "selector": "/profile"
+              },
+              {
+                "in": "body",
+                "name": "option_ticker",
+                "selector": "/ticker"
+              },
+              {
+                "in": "body",
+                "name": "option_website",
+                "selector": "/website"
+              }
+            ]
+          ]
+        },
+        "x-aisa-docs-url": "https://aisa.one/docs/api-reference/people-data-labs/people-data-labs-company-enrich",
+        "x-aisa-passthrough": true,
+        "x-aisa-pricing": {
+          "customer_pricing": "usage_based",
+          "default_request_estimate_usd": 0.005,
+          "estimate_source": "profile_seed"
+        },
+        "x-aisa-query-policy": {
+          "ignore_undeclared": false,
+          "request_wins": false
+        },
+        "x-aisa-runtime-operation": {
+          "method": "POST",
+          "operation_id": "people-data-labs.company.enrich",
+          "path": "/apis/v1/people-data-labs/company/enrich"
+        },
+        "x-aisa-status": "enabled",
+        "x-aisa-validation": "mixed",
+        "x-aisa-example": {
+          "state": "pending",
+          "reason": "no_evidence"
+        },
+        "x-aisa-verification": {
+          "state": "pending",
+          "reason": "no_evidence"
+        }
+      }
+    },
+    "/apis/v1/people-data-labs/company/search": {
+      "post": {
+        "description": "Use to find companies by attribute - industry, headcount, funding stage, location - rather than to look one up you can already name. Smaller pages reduce payload size.\n\n> **请求示例待验证。** 此接口的请求示例尚未在生产环境验证。静态示例用于说明请求格式，请替换为自己的参数。正式调用前，可用免费的报价模式（`X-AISA-Cost-Mode: quote`）查看预估费用。",
+        "operationId": "people-data-labs.company.search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "provider": {
+                  "summary": "Official provider example; checked against AIsa request constraints",
+                  "value": {
+                    "size": 1,
+                    "sql": "SELECT * FROM company WHERE industry = 'computer software'"
+                  }
+                }
+              },
+              "schema": {
+                "additionalProperties": true,
+                "allOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "query": {}
+                        },
+                        "required": [
+                          "query"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "sql": {}
+                        },
+                        "required": [
+                          "sql"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "properties": {
+                  "query": {
+                    "additionalProperties": true,
+                    "description": "Elasticsearch 7.7 query object over the company schema. Only term, terms, exists, bool, match, range, match_phrase, wildcard, prefix and match_all are accepted. Any array inside it is capped at 100 elements - a tenth of what the person endpoints allow, so a filter list carried over from there will fail. Send this or sql, never both.",
+                    "type": "object"
+                  },
+                  "scroll_token": {
+                    "description": "The scroll_token from the previous response, replayed with the identical query, for the next page. A 404 while scrolling means the results are exhausted, not that the query broke.",
+                    "type": "string",
+                    "x-alexandria-option-metadata": {
+                      "in": "body"
+                    }
+                  },
+                  "size": {
+                    "description": "Request 1-2 companies per call. callers must use size 1 or 2.\n\nProvider reference: minimum 1; maximum 100; default 1.",
+                    "maximum": 2,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "sql": {
+                    "description": "`SELECT * FROM company WHERE ...`. Column selection and LIMIT are ignored, and at most 20 LIKE '%...%' terms are allowed. Send this or query, never both.",
+                    "type": "string"
+                  },
+                  "titlecase": {
+                    "default": false,
+                    "description": "Return titlecased values. Responses are lowercase otherwise, which matters when the output is shown to a person rather than matched on.\n\nProvider reference: default false.",
+                    "type": "boolean",
+                    "x-alexandria-option-metadata": {
+                      "in": "body"
+                    }
+                  }
+                },
+                "required": [
+                  "size"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "provider": {
+                    "description": "Published by the provider on 2026-09-30.",
+                    "summary": "Official provider example (illustrative)",
+                    "value": {
+                      "data": [
+                        {
+                          "employee_count": 120,
+                          "id": "example-company",
+                          "industry": "computer software",
+                          "location": {
+                            "country": "united states"
+                          },
+                          "name": "Example Company",
+                          "website": "example.com"
+                        }
+                      ],
+                      "scroll_token": "example-scroll-token",
+                      "status": 200,
+                      "total": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "not": {
+                    "type": "null"
+                  },
+                  "x-aisa-schema-completeness": "documented-fields-only"
+                }
+              }
+            },
+            "description": "Full company records under `data` (only representative fields are listed here), sorted by profile completeness, with `total` and `scroll_token` in the envelope. A query matching nothing is a 200 with total 0, not a 404 - read total, never the status code.\n\nThe response contains the tool result directly.\n\nThe provider identifies `data` as the primary payload key.\n\n| Documented field | Provider type | Description |\n| --- | --- | --- |\n| `id` | string | PDL company id, and the pdl_id every other company capability takes. |\n| `name` | string | Canonical name. |\n| `website` | string | Primary domain. |\n| `industry` | string | Industry. |\n| `size` | string | Headcount band. |\n| `employee_count` | number | Headcount. |\n| `location` | object | Headquarters, with locality, region, country, metro, street_address and postal_code under it. |\n| `total_funding_raised` | number | Total funding raised. |\n\n\nThese are the provider's documented fields. Field requiredness, nullability and nested object structures are specified only where the descriptions explicitly say so."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Error response; upstream passthrough responses may use provider formats"
+          }
+        },
+        "summary": "Company search",
+        "tags": [
+          "People Data Labs"
+        ],
+        "x-aisa-capabilities": {
+          "idempotency": "Idempotency-Key",
+          "max_price": "X-AISA-Max-Price-USD",
+          "mpp": false,
+          "mpp_methods": [],
+          "quote": {
+            "header": "X-AISA-Cost-Mode",
+            "value": "quote"
+          },
+          "x402": false
+        },
+        "x-aisa-catalog-id": "people-data-labs",
+        "x-aisa-category": "people",
+        "x-aisa-constraints": {
+          "required_any_of": [
+            [
+              {
+                "in": "body",
+                "name": "option_query",
+                "selector": "/query"
+              },
+              {
+                "in": "body",
+                "name": "option_sql",
+                "selector": "/sql"
+              }
+            ]
+          ]
+        },
+        "x-aisa-docs-url": "https://aisa.one/docs/api-reference/people-data-labs/people-data-labs-company-search",
+        "x-aisa-passthrough": true,
+        "x-aisa-pricing": {
+          "customer_pricing": "usage_based",
+          "default_request_estimate_usd": 0.005,
+          "estimate_source": "profile_seed"
+        },
+        "x-aisa-query-policy": {
+          "ignore_undeclared": false,
+          "request_wins": false
+        },
+        "x-aisa-runtime-operation": {
+          "method": "POST",
+          "operation_id": "people-data-labs.company.search",
+          "path": "/apis/v1/people-data-labs/company/search"
+        },
+        "x-aisa-status": "enabled",
+        "x-aisa-validation": "mixed",
+        "x-aisa-example": {
+          "state": "pending",
+          "reason": "no_evidence"
+        },
+        "x-aisa-verification": {
+          "state": "pending",
+          "reason": "no_evidence"
         }
       }
     },
