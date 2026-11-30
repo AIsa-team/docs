@@ -64,8 +64,12 @@ def main():
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--facts-dir', type=Path, required=True)
     parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--remove-replaced-alexandria', action='store_true')
     args = parser.parse_args()
     report = assess(args.root, args.facts_dir)
+    if args.remove_replaced_alexandria:
+        from retire_replaced_alexandria_pages import retire
+        retire(args.root, args.facts_dir, report)
     args.report.write_text(json.dumps(report, indent=2) + '\n')
     rows = report['missing_pages']
     print(f"{len(rows)} published English page bindings missing across "
