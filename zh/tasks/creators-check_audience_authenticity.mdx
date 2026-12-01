@@ -3,6 +3,16 @@ openapi: "zh/tasks/openapi.json POST /v1/tasks/creators.check_audience_authentic
 title: "检查达人受众真实性"
 ---
 
+## 异步提交与结果查询
+
+1. 发送 `POST /v1/tasks/creators.check_audience_authenticity`，并提供唯一的 `Idempotency-Key`。重发同一笔请求时复用原键和请求体。返回 HTTP `202` 表示已受理，请保存任务 `id` 和 `Location` 中的相对地址。
+2. 按 `Retry-After` 返回的秒数等待，再用同一个 API key 请求 `GET /v1/tasks/creators.check_audience_authenticity/jobs/{job_id}`，将 `{job_id}` 替换为返回的 `id`。也可以将 `Location` 直接拼到 API 域名后查询。`status` 为 `queued`、`running` 或 `settling` 时继续轮询。
+3. `status` 为 `completed`、`failed` 或 `cancelled` 时停止。`completed` 时读取 `output`，其中 `output.status` 为 `not_found` 表示正常查空。`failed` 时查看 `error.code`、`error.retryable` 和 `error.retry_hint`。
+
+```bash
+curl -H "Authorization: Bearer $AISA_API_KEY" "${AISA_API_BASE}/v1/tasks/creators.check_audience_authenticity/jobs/${JOB_ID}"
+```
+
 上方请求和响应面板使用此 API 发布的 Schema。条件必填和参数组合限制属于请求契约；组合筛选条件或账号身份前，请查看完整 Schema。
 
 ## 计费
