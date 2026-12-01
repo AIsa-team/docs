@@ -60,6 +60,32 @@ def navigation():
 
 
 class SchemaTests(unittest.TestCase):
+    def test_async_submit_and_poll_are_published_in_both_languages(self):
+        async_task = detail("creators.check_audience_authenticity")
+        path = async_task["path"]
+        poll = path + "/jobs/{job_id}"
+        async_task["execution_mode"] = "async"
+        async_task["async"] = {"get_path": poll, "idempotency_header": "Idempotency-Key", "submit_status": 202,
+                              "poll_location_header": "Location", "poll_interval_header": "Retry-After"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs.json").write_text(json.dumps(navigation()))
+            sync.write(root, tasks(async_task, detail()), "https://dev-api.aisa.one")
+            sync.validate_publication(root, api="https://dev-api.aisa.one")
+            for language in sync.LANGUAGES:
+                folder = root / sync.page_path(language, "")
+                paths = json.loads((folder / "openapi.json").read_text())["paths"]
+                submit = paths[path]["post"]
+                self.assertTrue(submit["parameters"][0]["required"])
+                self.assertEqual(set(submit["responses"]), {"202", "default"})
+                receipt = submit["responses"]["202"]
+                self.assertEqual(set(receipt["headers"]), {"Location", "Retry-After"})
+                self.assertEqual(receipt["content"], paths[poll]["get"]["responses"]["200"]["content"])
+                self.assertEqual(set(paths[detail()["path"]]["post"]["responses"]), {"200", "default"})
+                page = (folder / (sync.slug(async_task["task_id"]) + ".mdx")).read_text()
+                for token in (poll, "202", "Retry-After", "Location", "settling", "completed", "not_found", "failed", "cancelled"):
+                    self.assertIn(token, page)
+
     def test_complete_contracts_preserve_constraints_and_relocate_refs(self):
         doc = sync.openapi(tasks(detail()), "en", "https://api.aisa.one")
         schema = doc["paths"]["/v1/tasks/creators.search"]["post"]["requestBody"]["content"]["application/json"]["schema"]

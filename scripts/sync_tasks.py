@@ -33,6 +33,8 @@ COPY = {
         "billing": "Billing", "price": "Obtain an input-specific quote by sending the same request with `X-AISA-Cost-Mode: quote`; quoting neither executes the Task nor reserves funds. Execution reserves the estimated request charge and settles under the rules above. Use `X-AISA-Max-Price-USD` to cap the price.",
         "retry": "Use an `Idempotency-Key` when executing a Task. For errors, inspect `error.code`, `error.request_id`, `error.retryable` and `error.retry_hint`. A reconciliation hint requires checking the existing request before retrying; do not assume a pending settlement is a refund.",
         "success": "Successful delivery or a normal empty result", "error": "Error; use the returned HTTP status and retry guidance",
+        "accepted": "Job accepted", "job": "Job status and result",
+        "async_flow": "## Submit and poll an asynchronous Task\n\n1. Send `POST {path}` with a unique `{idempotency_header}`. To repeat the same submission, reuse the same key and body. HTTP `{submit_status}` returns a Job. Save its `id` and the relative URL in `{poll_location_header}`.\n2. Wait the number of seconds in `{poll_interval_header}`, then call `GET {get_path}` with the same API key, replacing `{{job_id}}` with the returned `id`. You can use the `{poll_location_header}` URL directly with the API origin. Keep polling while `status` is `queued`, `running`, or `settling`.\n3. Stop at `completed`, `failed`, or `cancelled`. For `completed`, read `output`. An `output.status` of `not_found` is a normal empty result. For `failed`, read `error.code`, `error.retryable`, and `error.retry_hint`.\n",
         "commerce": "Commerce", "social": "Social", "creators": "Creators", "people": "People",
     },
     "zh": {
@@ -44,6 +46,8 @@ COPY = {
         "billing": "计费", "price": "发送相同请求并带上 `X-AISA-Cost-Mode: quote`，获取与输入对应的报价；报价不执行任务，也不预扣资金。实际执行时预扣预计请求费用，按上述规则结算。用 `X-AISA-Max-Price-USD` 设置价格上限。",
         "retry": "执行任务时使用 `Idempotency-Key`。错误时查看 `error.code`、`error.request_id`、`error.retryable` 和 `error.retry_hint`。提示先核对结算时，应先查询原请求再决定是否重试；不能把待结算当作已退款。",
         "success": "成功交付或正常查空", "error": "错误；以实际 HTTP 状态和重试指引为准",
+        "accepted": "任务已受理", "job": "任务状态与结果",
+        "async_flow": "## 异步提交与结果查询\n\n1. 发送 `POST {path}`，并提供唯一的 `{idempotency_header}`。重发同一笔请求时复用原键和请求体。返回 HTTP `{submit_status}` 表示已受理，请保存任务 `id` 和 `{poll_location_header}` 中的相对地址。\n2. 按 `{poll_interval_header}` 返回的秒数等待，再用同一个 API key 请求 `GET {get_path}`，将 `{{job_id}}` 替换为返回的 `id`。也可以将 `{poll_location_header}` 直接拼到 API 域名后查询。`status` 为 `queued`、`running` 或 `settling` 时继续轮询。\n3. `status` 为 `completed`、`failed` 或 `cancelled` 时停止。`completed` 时读取 `output`，其中 `output.status` 为 `not_found` 表示正常查空。`failed` 时查看 `error.code`、`error.retryable` 和 `error.retry_hint`。\n",
         "commerce": "电商", "social": "社媒", "creators": "达人", "people": "人物与联系",
     },
 }
@@ -292,6 +296,23 @@ def openapi(tasks: list[dict], language: str, api: str, release=None) -> dict:
         paths[detail["path"]]["post"]["x-aisa-task"] = {
             key: copy.deepcopy(detail[key]) for key in ("version", "status", "strategy", "billing", "pricing") if key in detail
         }
+        if detail.get("execution_mode") == "async":
+            lifecycle = detail["async"]
+            submit = paths[detail["path"]]["post"]
+            submit["x-aisa-task"]["execution_mode"] = "async"
+            submit["parameters"][0].update(name=lifecycle["idempotency_header"], required=True)
+            job = submit["responses"].pop("200")
+            submit["responses"][str(lifecycle["submit_status"])] = {
+                **job, "description": c["accepted"], "headers": {
+                    lifecycle["poll_location_header"]: {"schema": {"type": "string", "format": "uri-reference"}},
+                    lifecycle["poll_interval_header"]: {"schema": {"type": "integer"}},
+                },
+            }
+            paths[lifecycle["get_path"]] = {"get": {
+                "operationId": "getJob_" + stem, "summary": c["job"], "tags": [c["group"]],
+                "parameters": [{"name": "job_id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                "responses": {"200": {**job, "description": c["job"]}, "default": submit["responses"]["default"]},
+            }}
     result = {"openapi": "3.1.0", "info": {"title": "AIsa Tasks", "version": "1"}, "servers": [{"url": api}],
               "security": [{"bearer": []}], "components": {"schemas": schemas, "securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}}}, "paths": paths}
     if release is not None:
@@ -328,7 +349,13 @@ def examples_markdown(detail: dict, language: str) -> str:
 def task_page(detail: dict, language: str) -> str:
     c = COPY[language]
     front = f'---\nopenapi: "{page_path(language, "openapi.json")} POST {detail["path"]}"\ntitle: {json.dumps(detail["name"], ensure_ascii=False)}\n---\n'
-    return front + f'\n{c["contract"]}\n\n' + examples_markdown(detail, language) + f'## {c["billing"]}\n\n' + pricing_markdown(detail, language) + "\n" + c["price"] + "\n\n" + c["retry"] + "\n"
+    flow = ""
+    if detail.get("execution_mode") == "async":
+        lifecycle = detail["async"]
+        poll_path = lifecycle["get_path"].replace("{job_id}", "${JOB_ID}")
+        flow = c["async_flow"].format(path=detail["path"], **lifecycle)
+        flow += f'\n```bash\ncurl -H "Authorization: Bearer $AISA_API_KEY" "${{AISA_API_BASE}}{poll_path}"\n```\n\n'
+    return front + f'\n{flow}{c["contract"]}\n\n' + examples_markdown(detail, language) + f'## {c["billing"]}\n\n' + pricing_markdown(detail, language) + "\n" + c["price"] + "\n\n" + c["retry"] + "\n"
 
 
 def overview(tasks: list[dict], language: str) -> str:
@@ -429,9 +456,17 @@ def validate_publication(root: Path, api="https://api.aisa.one") -> set[str]:
         if not paths or document.get("servers") not in [[{"url": origin}] for origin in allowed]:
             raise ValueError("Task publication requires a nonempty contract from the selected API")
         for path, methods in document["paths"].items():
+            if path.endswith("/jobs/{job_id}"):
+                submit_path = path.removesuffix("/jobs/{job_id}")
+                task = document["paths"].get(submit_path, {}).get("post", {}).get("x-aisa-task", {})
+                if set(methods) != {"get"} or task.get("execution_mode") != "async":
+                    raise ValueError("Invalid Task polling operation in publication")
+                continue
             task_id = path.removeprefix("/v1/tasks/")
             if path != "/v1/tasks/" + task_id or not TASK_ID_RE.fullmatch(task_id) or set(methods) != {"post"}:
                 raise ValueError("Invalid Task operation in publication")
+            if methods["post"].get("x-aisa-task", {}).get("execution_mode") == "async" and path + "/jobs/{job_id}" not in paths:
+                raise ValueError("Missing Task polling operation in publication")
             name = slug(task_id) + ".mdx"
             expected.add(name)
             binding = f'openapi: "{page_path(language, "openapi.json")} POST {path}"'
