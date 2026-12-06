@@ -195,7 +195,7 @@ class AIsaApisGroupTests(unittest.TestCase):
 
 
 class DataFindabilityTests(unittest.TestCase):
-    """Trade APIs have named places; the Data tab leads with its overview."""
+    """Trade APIs have named places; the Data tab holds only its overview."""
 
     def setUp(self):
         self.docs = json.loads((ROOT / 'docs.json').read_text())
@@ -237,17 +237,17 @@ class DataFindabilityTests(unittest.TestCase):
         names, label = self.shelf('zh', 'Social', 'Chinese platforms')
         self.assertEqual(names[:2], [label('Douyin'), label('Xiaohongshu')])
 
-    def test_data_tab_leads_with_its_overview_then_aisa_apis(self):
-        for language, tab_name, prefix, names in (('en', 'Data', '', ['Overview', 'AIsa APIs']),
-                                                  ('zh', '数据', 'zh/', ['概览', 'AIsa 自有 API'])):
+    def test_data_tab_holds_its_overview_and_connect_and_old_guides_sit_lower(self):
+        for language, prefix, tabs in (('en', '', ('Data', 'Integrations', 'Docs', 'Help')),
+                                       ('zh', 'zh/', ('数据', '集成', '文档', '帮助'))):
             lang = next(l for l in self.docs['navigation']['languages'] if l['language'] == language)
-            tab = next(t for t in lang['tabs'] if t['tab'] == tab_name)
-            self.assertEqual([g['group'] for g in tab['groups']], names)
-            self.assertEqual(tab['groups'][0]['pages'], [prefix + 'resources/data-apis'])
-            home = tab['groups'][1]['pages']
-            self.assertEqual(home[:2], [prefix + 'resources/unified-apis', prefix + 'resources/twitter-migration'])
-            self.assertEqual(home[2]['group'], 'AIsa Connect')
-            self.assertEqual(home[2]['pages'][0], prefix + 'resources/aisa-connect')
+            tab = {t['tab']: t for t in lang['tabs']}
+            data, integrations, docs = (tab[name] for name in tabs[:3])
+            self.assertEqual([g['pages'] for g in data['groups']], [[prefix + 'resources/data-apis']])
+            connect = integrations['groups'][-1]
+            self.assertEqual((connect['group'], connect['pages'][0]), ('AIsa Connect', prefix + 'resources/aisa-connect'))
+            help_pages = next(g for g in docs['groups'] if g['group'] == tabs[3])['pages']
+            self.assertEqual(help_pages[-2:], [prefix + 'resources/unified-apis', prefix + 'resources/twitter-migration'])
 
     def test_data_page_cards_are_fresh_and_list_data_categories_only(self):
         pages = index_pages(self.docs, self.config, self.labels, ROOT)
