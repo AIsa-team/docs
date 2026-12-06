@@ -149,10 +149,39 @@ class RegroupTests(unittest.TestCase):
         names = {name for c in config['categories'] for name in [c['name'], *c['groups']]}
         targets = (list(config['groups'].values()) + list(config.get('paths', {}).values())
                    + config.get('pages', []) + config.get('operations', []))
-        names |= {t['subgroup'] for t in targets if 'subgroup' in t}
+        names |= {name for t in targets for name in api_nav_groups.subgroups(t)}
+        names |= {name for c in config['categories'] for order in c.get('subgroups', {}).values() for name in order}
         names |= set(config.get('vendors', [])) | set(config.get('first_party', []))
         names |= {config['section']['name']} if config.get('section') else set()
         self.assertEqual(sorted(name for name in names if not labels.get(name)), [])
+
+
+class AIsaApisGroupTests(unittest.TestCase):
+    """AIsa's own APIs have one top-level group, beside Tasks, in both languages."""
+    SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'aisa-connector', 'aisa-messaging')
+
+    def test_repository_config_places_every_aisa_api_in_the_aisa_apis_group(self):
+        config = api_nav_groups.load(ROOT)
+        category = next(c for c in config['categories'] if c['name'] == 'AIsa APIs')
+        self.assertTrue(category.get('top'))
+        for title in ('AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Connect', 'AIsa Messaging'):
+            self.assertEqual(api_nav_groups.target_for(config, title)['category'], 'AIsa APIs', title)
+        rules = [r for r in config['operations'] if r['spec'] in self.SPECS]
+        self.assertTrue(rules)
+        self.assertEqual({r['category'] for r in rules}, {'AIsa APIs'})
+
+    def test_repository_navigation_lists_aisa_api_pages_only_in_their_group(self):
+        docs = json.loads((ROOT / 'docs.json').read_text())
+        labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
+        for language, name, prefix in (('en', 'AIsa APIs', ''), ('zh', labels['AIsa APIs'], 'zh/')):
+            groups = api_groups(docs, language)
+            names = [g['group'] for g in groups]
+            self.assertEqual(names.index(name), names.index(labels['Tasks'] if prefix else 'Tasks') + 1)
+            inside = set(nav_pages(groups[names.index(name)]))
+            own = {page for page in nav_pages(groups)
+                   if page.removeprefix(prefix).split('/')[:2] in [['api-reference', spec] for spec in self.SPECS]}
+            self.assertTrue(own)
+            self.assertEqual(inside, own, language)
 
 
 class GeneratePagesPlacementTests(unittest.TestCase):
@@ -431,6 +460,45 @@ class OperationRuleTests(unittest.TestCase):
         self.assertEqual(api_groups(docs, 'en'), expected)
         zh_social = api_groups(docs, 'zh')[1]['pages'][1]
         self.assertEqual([g['group'] for g in zh_social['pages'][-1]['pages']], ['帖子', '账户'])
+
+    def test_nested_subgroups_follow_the_configured_order_then_rule_order(self):
+        config = copy.deepcopy(OPERATION_CONFIG)
+        config['categories'][2]['subgroups'] = {'AIsa Social': ['Accounts', 'TikTok']}
+        config['operations'][2] = {'spec': 'aisa-social', 'pattern': '^/social/tiktok/', 'category': 'Social',
+                                   'group': 'AIsa Social', 'subgroup': 'TikTok'}
+        config['operations'] += [
+            {'spec': 'aisa-social', 'pattern': '^/social/x/posts', 'category': 'Social',
+             'group': 'AIsa Social', 'subgroup': ['X', 'Posts']},
+            {'spec': 'aisa-social', 'pattern': '^/social/x/', 'category': 'Social',
+             'group': 'AIsa Social', 'subgroup': ['X', 'Accounts']},
+        ]
+        groups = []
+        for path in ('/social/x/users', '/social/x/posts', '/social/tiktok/one', '/social/posts', '/social/accounts'):
+            target = api_nav_groups.operation_target(config, ('aisa-social', path))
+            api_nav_groups.locate(groups, config, target).append(path)
+        api_nav_groups.validate(config)
+        social = groups[0]['pages'][0]
+        self.assertEqual([g['group'] for g in social['pages']], ['AIsa Social'])
+        aisa = social['pages'][0]
+        # Listed subgroups first, then the others in rule order; rule order alone
+        # would put TikTok before Posts and Accounts.
+        self.assertEqual([g['group'] for g in aisa['pages']], ['Accounts', 'TikTok', 'Posts', 'X'])
+        self.assertEqual(aisa['pages'][3]['pages'], [
+            {'group': 'Posts', 'pages': ['/social/x/posts']},
+            {'group': 'Accounts', 'pages': ['/social/x/users']},
+        ])
+
+    def test_config_rejects_a_bad_subgroup_or_subgroup_order(self):
+        rule = {'spec': 'aisa-social', 'pattern': '^/x', 'category': 'Social', 'group': 'AIsa Social'}
+        for broken in ({**rule, 'subgroup': []}, {**rule, 'subgroup': ['X', 1]}, {**rule, 'subgroup': 7}):
+            config = copy.deepcopy(OPERATION_CONFIG)
+            config['operations'].append(broken)
+            with self.assertRaisesRegex(ValueError, 'name or a list of names'):
+                api_nav_groups.validate(config)
+        config = copy.deepcopy(OPERATION_CONFIG)
+        config['categories'][2]['subgroups'] = {'Unlisted': ['Accounts']}
+        with self.assertRaisesRegex(ValueError, 'unlisted group'):
+            api_nav_groups.validate(config)
 
     def test_config_rejects_an_operation_rule_without_a_spec_or_pattern(self):
         for broken in ({'pattern': '^/x', 'category': 'Commerce'}, {'spec': 'x', 'category': 'Commerce'}):

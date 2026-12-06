@@ -21,6 +21,12 @@ Optional keys:
   (`pattern`). They place one provider's endpoints under several platforms,
   which a page filename cannot always tell. They win over `pages` rules.
   Subgroups that these rules create in one group follow the rules' order.
+
+A target's `subgroup` is one name or a list of names, one per level below its
+group. A category's `subgroups` maps a group path (names joined with `/`, such
+as `AIsa Ads`) to the order of its subgroups; subgroups it does not list
+follow in rule order. Use it when rule order must differ from sidebar order,
+because the first matching rule wins.
 """
 from __future__ import annotations
 
@@ -50,10 +56,22 @@ def mappings(config: dict) -> dict[str, dict]:
     return result
 
 
+def subgroups(target: dict) -> list[str]:
+    """A target's subgroup path below its group: [] , [name] or several names."""
+    value = target.get("subgroup", [])
+    return [value] if isinstance(value, str) else list(value)
+
+
 def validate(config: dict) -> None:
     categories = {category["name"]: category for category in config["categories"]}
     if len(categories) != len(config["categories"]):
         raise ValueError("duplicate API navigation category")
+    for category in config["categories"]:
+        for path, names in category.get("subgroups", {}).items():
+            if path.split("/")[0] not in category["groups"]:
+                raise ValueError(f"{category['name']}: subgroup order for unlisted group {path!r}")
+            if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+                raise ValueError(f"{category['name']}: subgroup order for {path!r} must be a list of names")
     fallback = config.get("fallback")
     if fallback is not None and fallback not in categories:
         raise ValueError(f"unknown fallback API navigation category {fallback!r}")
@@ -75,6 +93,10 @@ def validate(config: dict) -> None:
             raise ValueError(f"{source}: group {target['group']!r} is not listed under {category['name']!r}")
         if "subgroup" in target and "group" not in target:
             raise ValueError(f"{source}: subgroup requires a group")
+        value = target.get("subgroup", "")
+        if not (isinstance(value, str) or (isinstance(value, list) and value
+                                           and all(isinstance(name, str) for name in value))):
+            raise ValueError(f"{source}: subgroup must be a name or a list of names")
 
 
 def target_for(config: dict | None, name: str) -> dict | None:
@@ -149,18 +171,22 @@ def locate(groups: list, config: dict, target: dict, label=lambda name: name) ->
     node = _child(container, label(category["name"]), order, **fields)
     if target.get("group"):
         node = _child(node["pages"], label(target["group"]), [label(g) for g in category["groups"]])
-    if target.get("subgroup"):
-        node = _child(node["pages"], label(target["subgroup"]), _subgroup_order(config, target, label))
+        for depth, name in enumerate(subgroups(target)):
+            node = _child(node["pages"], label(name), _subgroup_order(config, category, target, depth, label))
     return node["pages"]
 
 
-def _subgroup_order(config: dict, target: dict, label) -> list[str]:
-    """Subgroups that `operations` rules create in the target's group, in rule order."""
-    order: list[str] = []
+def _subgroup_order(config: dict, category: dict, target: dict, depth: int, label) -> list[str]:
+    """Sibling order of the target's subgroup at `depth`: the category's
+    `subgroups` order for that group path, then the subgroups that
+    `operations` rules create there, in rule order."""
+    path = [target["group"], *subgroups(target)[:depth]]
+    order = [label(name) for name in category.get("subgroups", {}).get("/".join(path), [])]
     for rule in config.get("operations", []):
-        if rule.get("group") == target.get("group") and rule.get("subgroup"):
-            if label(rule["subgroup"]) not in order:
-                order.append(label(rule["subgroup"]))
+        names = subgroups(rule)
+        if [rule.get("group"), *names[:depth]] == path and len(names) > depth:
+            if label(names[depth]) not in order:
+                order.append(label(names[depth]))
     return order
 
 
