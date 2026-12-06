@@ -158,13 +158,14 @@ class RegroupTests(unittest.TestCase):
 
 class AIsaApisGroupTests(unittest.TestCase):
     """AIsa's own APIs, Tasks first, share one top-level group in both languages."""
-    SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'aisa-connector', 'aisa-messaging')
+    SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'trade', 'aisa-connector', 'aisa-messaging')
 
     def test_repository_config_places_every_aisa_api_in_the_aisa_apis_group(self):
         config = api_nav_groups.load(ROOT)
         category = next(c for c in config['categories'] if c['name'] == 'AIsa APIs')
         self.assertTrue(category.get('top'))
-        for title in ('AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Connect', 'AIsa Messaging'):
+        for title in ('AIsa Social', 'AIsa Ads', 'AIsa commerce', 'Global Trade & Customs', 'AIsa Connect',
+                      'AIsa Messaging'):
             self.assertEqual(api_nav_groups.target_for(config, title)['category'], 'AIsa APIs', title)
         rules = [r for r in config['operations'] if r['spec'] in self.SPECS]
         self.assertTrue(rules)
@@ -181,7 +182,8 @@ class AIsaApisGroupTests(unittest.TestCase):
             home = groups[1]
             # Tasks (written by sync_tasks.py) comes first, then the products.
             self.assertEqual([g['group'] for g in home['pages']],
-                             [label('Tasks'), 'AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Connect', 'AIsa Messaging'])
+                             [label('Tasks'), 'AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Trade', 'AIsa Connect',
+                              'AIsa Messaging'])
             def own(pages):
                 return {page for page in pages
                         if page.removeprefix(prefix).split('/')[:2] in [['api-reference', spec] for spec in self.SPECS]}
@@ -189,6 +191,54 @@ class AIsaApisGroupTests(unittest.TestCase):
             self.assertEqual(own(nav_pages(home)), own(nav_pages(groups)), language)
             tasks = {page for page in nav_pages(groups) if page.startswith(prefix + 'tasks/')}
             self.assertEqual(set(nav_pages(home['pages'][0])), tasks, language)
+
+
+class DataFindabilityTests(unittest.TestCase):
+    """Trade APIs have named places; the Data tab leads with its overview."""
+
+    def setUp(self):
+        self.docs = json.loads((ROOT / 'docs.json').read_text())
+        self.labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
+        self.config = api_nav_groups.load(ROOT)
+
+    def categories(self, language):
+        label = (lambda name: self.labels.get(name) or name) if language == 'zh' else (lambda name: name)
+        browse = next(g for g in api_groups(self.docs, language) if g['group'] == label('Browse by category'))
+        return {c['group']: c for c in browse['pages'] if isinstance(c, dict)}, label
+
+    def test_trade_and_customs_platforms_leave_other(self):
+        trade = next(c for c in self.config['categories'] if c['name'] == 'Trade & customs')['groups']
+        self.assertIn('UN Comtrade (comtradeplus.un.org)', trade)
+        # AIsa's own trade API sits in the AIsa APIs group, not in this category.
+        self.assertNotIn('Global Trade & Customs', trade)
+        for language in ('en', 'zh'):
+            categories, label = self.categories(language)
+            names = [g['group'] for g in categories[label('Trade & customs')]['pages']]
+            self.assertEqual(names, [label(name) for name in trade], language)
+            other = {g['group'] for g in categories[label('Other')]['pages'] if isinstance(g, dict)}
+            self.assertFalse(other & set(names), language)
+
+    def test_data_tab_leads_with_its_overview_then_aisa_apis(self):
+        for language, tab_name, prefix, names in (('en', 'Data', '', ['Overview', 'AIsa APIs']),
+                                                  ('zh', '数据', 'zh/', ['概览', 'AIsa 自有 API'])):
+            lang = next(l for l in self.docs['navigation']['languages'] if l['language'] == language)
+            tab = next(t for t in lang['tabs'] if t['tab'] == tab_name)
+            self.assertEqual([g['group'] for g in tab['groups']], names)
+            self.assertEqual(tab['groups'][0]['pages'], [prefix + 'resources/data-apis'])
+            home = tab['groups'][1]['pages']
+            self.assertEqual(home[:2], [prefix + 'resources/unified-apis', prefix + 'resources/twitter-migration'])
+            self.assertEqual(home[2]['group'], 'AIsa Connect')
+            self.assertEqual(home[2]['pages'][0], prefix + 'resources/aisa-connect')
+
+    def test_data_page_cards_are_fresh_and_list_data_categories_only(self):
+        pages = index_pages(self.docs, self.config, self.labels, ROOT)
+        for name in ('resources/data-apis.mdx', 'zh/resources/data-apis.mdx'):
+            text = (ROOT / name).read_text()
+            self.assertEqual(pages[name], text, f'{name} cards are stale; run scripts/regroup_api_reference.py')
+        en = (ROOT / 'resources/data-apis.mdx').read_text()
+        self.assertIn('title="Trade & customs"', en)
+        self.assertNotIn('title="Models"', en)
+        self.assertNotIn('title="Other"', en)
 
 
 class GeneratePagesPlacementTests(unittest.TestCase):
@@ -383,6 +433,10 @@ class PlatformNavigationTests(unittest.TestCase):
         self.assertTrue(text.endswith(CARDS_END + '\n\nOutro.\n'))
         self.assertNotIn('stale', text)
         self.assertIn('TikTok and Douyin. 3 endpoints.', text)
+        # The fallback category holds unsorted platforms; the Data page leaves it out.
+        self.assertIn('Brand New', [row['platforms'][0] for row in category_rows(docs, PLATFORM_CONFIG)
+                                    if row['name'] == 'Other'])
+        self.assertNotIn('title="Other"', text)
 
 
 # `operations` rules split one provider's endpoints across platforms by path.
