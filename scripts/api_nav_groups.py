@@ -21,6 +21,11 @@ Optional keys:
   (`pattern`). They place one provider's endpoints under several platforms,
   which a page filename cannot always tell. They win over `pages` rules.
   Subgroups that these rules create in one group follow the rules' order.
+- `shelves`: a category key used in place of `groups`. Each shelf has a `name`
+  and the `groups` it holds, so the sidebar reads category -> shelf ->
+  platform group. A category lists its groups once, in its shelves:
+  `expand_shelves` (run by `load`) sets its `groups` from them. The shelves follow the catalog
+  subgroups of aisa-web (`content/catalog/taxonomy.ts`).
 
 A target's `subgroup` is one name or a list of names, one per level below its
 group. A category's `subgroups` maps a group path (names joined with `/`, such
@@ -41,9 +46,24 @@ def load(root: Path) -> dict | None:
     path = Path(root) / CONFIG_PATH
     if not path.exists():
         return None
-    config = json.loads(path.read_text())
+    config = expand_shelves(json.loads(path.read_text()))
     validate(config)
     return config
+
+
+def expand_shelves(config: dict) -> dict:
+    """Set the `groups` of each category with shelves from its shelves, in shelf order. In place."""
+    for category in config["categories"]:
+        if "shelves" in category:
+            groups = [group for shelf in category["shelves"] for group in shelf["groups"]]
+            if category.setdefault("groups", groups) != groups:
+                raise ValueError(f"{category['name']}: list its groups in its shelves only")
+    return config
+
+
+def shelf_of(category: dict, group: str) -> dict | None:
+    """The shelf of a category that holds a platform group, if the category has shelves."""
+    return next((shelf for shelf in category.get("shelves", []) if group in shelf["groups"]), None)
 
 
 def mappings(config: dict) -> dict[str, dict]:
@@ -66,15 +86,30 @@ def validate(config: dict) -> None:
     categories = {category["name"]: category for category in config["categories"]}
     if len(categories) != len(config["categories"]):
         raise ValueError("duplicate API navigation category")
+    groups = [group for category in config["categories"] for group in category["groups"]]
     for category in config["categories"]:
+        shelves = category.get("shelves", [])
+        held = [group for shelf in shelves for group in shelf["groups"]]
+        if shelves and held != category["groups"]:
+            raise ValueError(f"{category['name']}: groups must be its shelves' groups in shelf order")
+        names = [shelf["name"] for shelf in shelves]
+        if len(names) != len(set(names)) or any(not shelf["groups"] for shelf in shelves):
+            raise ValueError(f"{category['name']}: shelves need distinct names and at least one group")
+        clash = set(names) & (set(groups) | {c["name"] for c in config["categories"]})
+        if clash:
+            raise ValueError(f"{category['name']}: shelf names clash with groups or categories: {sorted(clash)}")
         for path, names in category.get("subgroups", {}).items():
             if path.split("/")[0] not in category["groups"]:
                 raise ValueError(f"{category['name']}: subgroup order for unlisted group {path!r}")
             if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
                 raise ValueError(f"{category['name']}: subgroup order for {path!r} must be a list of names")
+    if len(groups) != len(set(groups)):
+        raise ValueError("a platform group is listed in more than one category")
     fallback = config.get("fallback")
     if fallback is not None and fallback not in categories:
         raise ValueError(f"unknown fallback API navigation category {fallback!r}")
+    if fallback is not None and categories[fallback].get("shelves"):
+        raise ValueError("the fallback category takes any group name, so it has no shelves")
     section = config.get("section")
     if section is not None and section.get("name") in categories:
         raise ValueError("the API navigation section must not share a category name")
@@ -170,7 +205,11 @@ def locate(groups: list, config: dict, target: dict, label=lambda name: name) ->
         order = [label(c["name"]) for c in config["categories"] if not c.get("top")]
     node = _child(container, label(category["name"]), order, **fields)
     if target.get("group"):
-        node = _child(node["pages"], label(target["group"]), [label(g) for g in category["groups"]])
+        shelf, order = shelf_of(category, target["group"]), category["groups"]
+        if shelf:
+            node = _child(node["pages"], label(shelf["name"]), [label(s["name"]) for s in category["shelves"]])
+            order = shelf["groups"]
+        node = _child(node["pages"], label(target["group"]), [label(g) for g in order])
         for depth, name in enumerate(subgroups(target)):
             node = _child(node["pages"], label(name), _subgroup_order(config, category, target, depth, label))
     return node["pages"]
@@ -207,26 +246,36 @@ def order_vendors(groups: list, config: dict, label=lambda name: name) -> None:
     tiers.update({label(name): 2 for name in config.get("vendors", [])})
     if not tiers:
         return
-    # A category may hold a platform group that shares a first-party name.
+    # A category or shelf may hold a platform group that shares a first-party
+    # name, so the section, categories and shelves keep their order.
     section = (config.get("section") or {}).get("name")
-    containers = {label(c["name"]) for c in config["categories"]} | ({label(section)} if section else set())
+    section = label(section) if section else None
+    shelves = {label(c["name"]): {label(s["name"]) for s in c.get("shelves", [])} for c in config["categories"]}
+    top = set(shelves) | ({section} if section else set())
 
     def tier(item) -> int:
         return tiers.get(item.get("group"), 0) if isinstance(item, dict) else 0
 
-    def visit(items: list) -> None:
+    def inner(name: str) -> set[str]:
+        """The container names one level below a container: categories, then shelves."""
+        return top if name == section else shelves.get(name, set())
+
+    def visit(items: list, containers: set[str]) -> None:
         for item in items:
             if isinstance(item, dict):
-                pages = item.get("pages", [])
-                if item.get("group") not in containers and any(tier(p) for p in pages):
+                name, pages = item.get("group"), item.get("pages", [])
+                if name in containers:
+                    visit(pages, inner(name))
+                    continue
+                if any(tier(p) for p in pages):
                     pages.sort(key=tier)
-                visit(pages)
+                visit(pages, set())
 
-    visit(groups)
+    visit(groups, top)
 
 
 def regroup(groups: list, config: dict, operations: dict | None = None) -> tuple[list, list[str]]:
-    """Rebuild English API groups as [section ->] category -> platform groups.
+    """Rebuild English API groups as [section ->] category -> [shelf ->] platform groups.
 
     Returns the new groups and the names of top-level groups without a mapping.
     With a fallback category they become groups in it; without one they are kept
@@ -253,12 +302,18 @@ def regroup(groups: list, config: dict, operations: dict | None = None) -> tuple
                 fields = {k: v for k, v in item.items() if k not in {"group", "pages"}}
                 merge(_child(dest, item["group"], **fields)["pages"], item.get("pages", []))
 
+    categories = {category["name"]: category for category in config["categories"]}
+
     def rule(path: list[str], parent: dict | None) -> dict | None:
         key = "/".join(path)
         if key in paths:
             return paths[key]
         # Inside a platform group, names describe the vendor's own structure.
         if parent is None or "group" not in parent:
+            # A shelf of an already regrouped category passes its groups through.
+            shelves = categories.get((parent or {}).get("category"), {}).get("shelves", [])
+            if any(shelf["name"] == path[-1] for shelf in shelves):
+                return parent
             return maps.get(path[-1])
         return None
 
