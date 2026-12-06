@@ -157,7 +157,7 @@ class RegroupTests(unittest.TestCase):
 
 
 class AIsaApisGroupTests(unittest.TestCase):
-    """AIsa's own APIs have one top-level group, beside Tasks, in both languages."""
+    """AIsa's own APIs, Tasks first, share one top-level group in both languages."""
     SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'aisa-connector', 'aisa-messaging')
 
     def test_repository_config_places_every_aisa_api_in_the_aisa_apis_group(self):
@@ -173,15 +173,22 @@ class AIsaApisGroupTests(unittest.TestCase):
     def test_repository_navigation_lists_aisa_api_pages_only_in_their_group(self):
         docs = json.loads((ROOT / 'docs.json').read_text())
         labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
-        for language, name, prefix in (('en', 'AIsa APIs', ''), ('zh', labels['AIsa APIs'], 'zh/')):
+        for language, prefix in (('en', ''), ('zh', 'zh/')):
+            label = (lambda name: labels[name]) if prefix else (lambda name: name)
             groups = api_groups(docs, language)
-            names = [g['group'] for g in groups]
-            self.assertEqual(names.index(name), names.index(labels['Tasks'] if prefix else 'Tasks') + 1)
-            inside = set(nav_pages(groups[names.index(name)]))
-            own = {page for page in nav_pages(groups)
-                   if page.removeprefix(prefix).split('/')[:2] in [['api-reference', spec] for spec in self.SPECS]}
-            self.assertTrue(own)
-            self.assertEqual(inside, own, language)
+            self.assertEqual([g['group'] for g in groups],
+                             [label('Overview'), label('AIsa APIs'), label('Browse by category')])
+            home = groups[1]
+            # Tasks (written by sync_tasks.py) comes first, then the products.
+            self.assertEqual([g['group'] for g in home['pages']],
+                             [label('Tasks'), 'AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Connect', 'AIsa Messaging'])
+            def own(pages):
+                return {page for page in pages
+                        if page.removeprefix(prefix).split('/')[:2] in [['api-reference', spec] for spec in self.SPECS]}
+            self.assertTrue(own(nav_pages(groups)))
+            self.assertEqual(own(nav_pages(home)), own(nav_pages(groups)), language)
+            tasks = {page for page in nav_pages(groups) if page.startswith(prefix + 'tasks/')}
+            self.assertEqual(set(nav_pages(home['pages'][0])), tasks, language)
 
 
 class GeneratePagesPlacementTests(unittest.TestCase):
