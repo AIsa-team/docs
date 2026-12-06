@@ -52,7 +52,7 @@ LEGACY = [
 
 
 def docs_for(groups):
-    zh = json.loads(json.dumps(groups).replace('"api-reference', '"zh/api-reference'))
+    zh = json.loads(json.dumps(groups).replace('"api-reference', '"zh/api-reference').replace('"tasks/', '"zh/tasks/'))
     return {'navigation': {'languages': [
         {'language': 'en', 'tabs': [{'tab': 'Docs', 'groups': []}, {'tab': 'API Reference', 'icon': 'code', 'groups': groups}]},
         {'language': 'zh', 'tabs': [{'tab': 'API 参考', 'groups': zh}]},
@@ -147,12 +147,118 @@ class RegroupTests(unittest.TestCase):
         config = api_nav_groups.load(ROOT)
         labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
         names = {name for c in config['categories'] for name in [c['name'], *c['groups']]}
+        names |= {shelf['name'] for c in config['categories'] for shelf in c.get('shelves', [])}
         targets = (list(config['groups'].values()) + list(config.get('paths', {}).values())
                    + config.get('pages', []) + config.get('operations', []))
-        names |= {t['subgroup'] for t in targets if 'subgroup' in t}
+        names |= {name for t in targets for name in api_nav_groups.subgroups(t)}
+        names |= {name for c in config['categories'] for order in c.get('subgroups', {}).values() for name in order}
         names |= set(config.get('vendors', [])) | set(config.get('first_party', []))
         names |= {config['section']['name']} if config.get('section') else set()
         self.assertEqual(sorted(name for name in names if not labels.get(name)), [])
+
+
+class AIsaApisGroupTests(unittest.TestCase):
+    """AIsa's own APIs, Tasks first, share one top-level group in both languages."""
+    SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'trade', 'aisa-connector', 'aisa-messaging')
+
+    def test_repository_config_places_every_aisa_api_in_the_aisa_apis_group(self):
+        config = api_nav_groups.load(ROOT)
+        category = next(c for c in config['categories'] if c['name'] == 'AIsa APIs')
+        self.assertTrue(category.get('top'))
+        for title in ('AIsa Social', 'AIsa Ads', 'AIsa commerce', 'Global Trade & Customs', 'AIsa Connect',
+                      'AIsa Messaging'):
+            self.assertEqual(api_nav_groups.target_for(config, title)['category'], 'AIsa APIs', title)
+        rules = [r for r in config['operations'] if r['spec'] in self.SPECS]
+        self.assertTrue(rules)
+        self.assertEqual({r['category'] for r in rules}, {'AIsa APIs'})
+
+    def test_repository_navigation_lists_aisa_api_pages_only_in_their_group(self):
+        docs = json.loads((ROOT / 'docs.json').read_text())
+        labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
+        for language, prefix in (('en', ''), ('zh', 'zh/')):
+            label = (lambda name: labels[name]) if prefix else (lambda name: name)
+            groups = api_groups(docs, language)
+            self.assertEqual([g['group'] for g in groups],
+                             [label('Overview'), label('AIsa APIs'), label('Browse by category')])
+            home = groups[1]
+            # Tasks (written by sync_tasks.py) comes first, then the products.
+            self.assertEqual([g['group'] for g in home['pages']],
+                             [label('Tasks'), 'AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Trade', 'AIsa Connect',
+                              'AIsa Messaging'])
+            def own(pages):
+                return {page for page in pages
+                        if page.removeprefix(prefix).split('/')[:2] in [['api-reference', spec] for spec in self.SPECS]}
+            self.assertTrue(own(nav_pages(groups)))
+            self.assertEqual(own(nav_pages(home)), own(nav_pages(groups)), language)
+            tasks = {page for page in nav_pages(groups) if page.startswith(prefix + 'tasks/')}
+            self.assertEqual(set(nav_pages(home['pages'][0])), tasks, language)
+
+
+class DataFindabilityTests(unittest.TestCase):
+    """Trade APIs have named places; the Data tab holds only its overview."""
+
+    def setUp(self):
+        self.docs = json.loads((ROOT / 'docs.json').read_text())
+        self.labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
+        self.config = api_nav_groups.load(ROOT)
+
+    def categories(self, language):
+        label = (lambda name: self.labels.get(name) or name) if language == 'zh' else (lambda name: name)
+        browse = next(g for g in api_groups(self.docs, language) if g['group'] == label('Browse by category'))
+        return {c['group']: c for c in browse['pages'] if isinstance(c, dict)}, label
+
+    def shelf(self, language, category, shelf):
+        categories, label = self.categories(language)
+        found = next(s for s in categories[label(category)]['pages'] if s['group'] == label(shelf))
+        return [g['group'] for g in found['pages']], label
+
+    def test_every_platform_sits_in_a_category_and_a_shelf(self):
+        for language in ('en', 'zh'):
+            categories, label = self.categories(language)
+            self.assertNotIn(label('Other'), categories, language)
+        for category in self.config['categories']:
+            if category['name'] not in ('Overview', 'AIsa APIs', 'Models', 'Other'):
+                self.assertTrue(category.get('shelves'), category['name'])
+
+    def test_trade_platforms_sit_in_public_data_by_type(self):
+        self.assertNotIn('Trade & customs', [c['name'] for c in self.config['categories']])
+        for language in ('en', 'zh'):
+            names, label = self.shelf(language, 'Public data', 'Statistics and open data')
+            self.assertIn(label('UN Comtrade'), names, language)
+            names, label = self.shelf(language, 'Public data', 'Sanctions, compliance and licenses')
+            self.assertIn(label('OFAC Sanctions List Search'), names, language)
+            # AIsa's own trade API sits in the AIsa APIs group, not in a category.
+            self.assertNotIn(label('Global Trade & Customs'), names, language)
+
+    def test_chinese_platforms_share_one_shelf(self):
+        names, _ = self.shelf('en', 'Social', 'Chinese platforms')
+        self.assertEqual(names[:2], ['Douyin', 'Xiaohongshu'])
+        self.assertIn('Douban', names)
+        names, label = self.shelf('zh', 'Social', 'Chinese platforms')
+        self.assertEqual(names[:2], [label('Douyin'), label('Xiaohongshu')])
+
+    def test_data_tab_holds_its_overview_and_connect_and_old_guides_sit_lower(self):
+        for language, prefix, tabs in (('en', '', ('Data', 'Integrations', 'Docs', 'Help')),
+                                       ('zh', 'zh/', ('数据', '集成', '文档', '帮助'))):
+            lang = next(l for l in self.docs['navigation']['languages'] if l['language'] == language)
+            tab = {t['tab']: t for t in lang['tabs']}
+            data, integrations, docs = (tab[name] for name in tabs[:3])
+            self.assertEqual([g['pages'] for g in data['groups']], [[prefix + 'resources/data-apis']])
+            connect = integrations['groups'][-1]
+            self.assertEqual((connect['group'], connect['pages'][0]), ('AIsa Connect', prefix + 'resources/aisa-connect'))
+            help_pages = next(g for g in docs['groups'] if g['group'] == tabs[3])['pages']
+            self.assertEqual(help_pages[-2:], [prefix + 'resources/unified-apis', prefix + 'resources/twitter-migration'])
+
+    def test_data_page_cards_are_fresh_and_list_data_categories_only(self):
+        pages = index_pages(self.docs, self.config, self.labels, ROOT)
+        for name in ('resources/data-apis.mdx', 'zh/resources/data-apis.mdx'):
+            text = (ROOT / name).read_text()
+            self.assertEqual(pages[name], text, f'{name} cards are stale; run scripts/regroup_api_reference.py')
+        en = (ROOT / 'resources/data-apis.mdx').read_text()
+        self.assertIn('title="Public data"', en)
+        self.assertNotIn('title="Trade & customs"', en)
+        self.assertNotIn('title="Models"', en)
+        self.assertNotIn('title="Other"', en)
 
 
 class GeneratePagesPlacementTests(unittest.TestCase):
@@ -347,6 +453,122 @@ class PlatformNavigationTests(unittest.TestCase):
         self.assertTrue(text.endswith(CARDS_END + '\n\nOutro.\n'))
         self.assertNotIn('stale', text)
         self.assertIn('TikTok and Douyin. 3 endpoints.', text)
+        # The fallback category holds unsorted platforms; the Data page leaves it out.
+        self.assertIn('Brand New', [row['platforms'][0] for row in category_rows(docs, PLATFORM_CONFIG)
+                                    if row['name'] == 'Other'])
+        self.assertNotIn('title="Other"', text)
+
+
+# Shelves: a category groups its platforms by type, as aisa-web's catalog does.
+SHELF_CONFIG = api_nav_groups.expand_shelves({
+    'section': {'name': 'Browse by category', 'icon': 'layer-group'},
+    'fallback': 'Other',
+    'vendors': ['TikHub'],
+    'categories': [
+        {'name': 'AIsa APIs', 'icon': 'cubes', 'top': True, 'groups': ['AIsa Social']},
+        {'name': 'Social', 'icon': 'hashtag', 'shelves': [
+            {'name': 'Chinese platforms', 'groups': ['Douyin']},
+            {'name': 'Global platforms', 'groups': ['X (Twitter)', 'TikTok']},
+        ]},
+        {'name': 'Other', 'icon': 'ellipsis', 'groups': []},
+    ],
+    'groups': {'TikHub API': {'category': 'Social', 'group': 'Douyin'}},
+    'pages': [{'prefix': 'api-reference/tikhub/get_tikhub-tiktok-', 'category': 'Social', 'group': 'TikTok',
+               'subgroup': 'TikHub'}],
+})
+
+SHELF_LABELS = {
+    'Browse by category': '按分类浏览', 'AIsa APIs': 'AIsa 自有 API', 'AIsa Social': 'AIsa Social', 'Social': '社媒',
+    'Chinese platforms': '中国平台', 'Global platforms': '海外平台', 'Douyin': '抖音', 'X (Twitter)': 'X (Twitter)',
+    'TikTok': 'TikTok', 'TikHub': 'TikHub', 'Other': '其他',
+}
+
+SHELF_LEGACY = [
+    {'group': 'AIsa APIs', 'icon': 'cubes', 'pages': [
+        {'group': 'Tasks', 'pages': [{'group': 'Ads', 'pages': ['tasks/ads-search']}]},
+        {'group': 'AIsa Social', 'pages': ['api-reference/aisa-social/post']},
+    ]},
+    {'group': 'TikHub API', 'pages': ['api-reference/tikhub/get_tikhub-douyin-one',
+                                      'api-reference/tikhub/get_tikhub-tiktok-one']},
+    {'group': 'TikTok', 'pages': ['api-reference/tiktok/videos']},
+    {'group': 'X (Twitter)', 'pages': ['api-reference/twitter/user']},
+]
+
+
+class ShelfTests(unittest.TestCase):
+    def regrouped(self):
+        groups, unmapped = regroup(copy.deepcopy(SHELF_LEGACY), SHELF_CONFIG)
+        self.assertEqual(unmapped, [])
+        return groups
+
+    def test_a_category_holds_its_platforms_in_shelves_in_configured_order(self):
+        social = self.regrouped()[1]['pages'][0]
+        self.assertEqual(social['group'], 'Social')
+        self.assertEqual([(s['group'], [p['group'] for p in s['pages']]) for s in social['pages']],
+                         [('Chinese platforms', ['Douyin']), ('Global platforms', ['X (Twitter)', 'TikTok'])])
+        # Vendors still follow a platform's own pages inside a shelf.
+        tiktok = social['pages'][1]['pages'][1]
+        self.assertEqual(tiktok['pages'], ['api-reference/tiktok/videos', {'group': 'TikHub', 'pages': [
+            'api-reference/tikhub/get_tikhub-tiktok-one']}])
+
+    def test_shelf_regroup_keeps_pages_and_is_a_fixed_point(self):
+        groups = self.regrouped()
+        self.assertEqual(sorted(nav_pages(groups)), sorted(nav_pages(SHELF_LEGACY)))
+        self.assertEqual(regroup(copy.deepcopy(groups), SHELF_CONFIG), (groups, []))
+
+    def test_locate_creates_the_shelf_level_in_both_languages(self):
+        groups = []
+        for page, group in (('x/one', 'X (Twitter)'), ('douyin/one', 'Douyin')):
+            api_nav_groups.locate(groups, SHELF_CONFIG, {'category': 'Social', 'group': group},
+                                  lambda name: SHELF_LABELS[name]).append(page)
+        self.assertEqual(groups, [{'group': '按分类浏览', 'icon': 'layer-group', 'pages': [
+            {'group': '社媒', 'icon': 'hashtag', 'pages': [
+                {'group': '中国平台', 'pages': [{'group': '抖音', 'pages': ['douyin/one']}]},
+                {'group': '海外平台', 'pages': [{'group': 'X (Twitter)', 'pages': ['x/one']}]},
+            ]}]}])
+
+    def test_rows_and_cards_read_platforms_through_shelves(self):
+        docs, _ = regroup_docs(docs_for(copy.deepcopy(SHELF_LEGACY)), SHELF_CONFIG, SHELF_LABELS)
+        self.assertEqual([(r['name'], r['category']) for r in platform_rows(docs, SHELF_CONFIG)],
+                         [('Douyin', 'Social'), ('TikTok', 'Social'), ('X (Twitter)', 'Social')])
+        row = next(r for r in category_rows(docs, SHELF_CONFIG) if r['name'] == 'Social')
+        self.assertEqual((row['shelves'], row['platforms'], row['count']),
+                         (['Chinese platforms', 'Global platforms'], ['Douyin', 'X (Twitter)', 'TikTok'], 4))
+        self.assertEqual(card_body(row, SHELF_LABELS, 'en'),
+                         'Chinese platforms · Global platforms. 3 platforms, 4 endpoints.')
+        self.assertEqual(card_body(row, SHELF_LABELS, 'zh'), '中国平台 · 海外平台。共 3 个平台、4 个端点。')
+
+    def test_groups_the_config_does_not_name_keep_their_chinese_names(self):
+        docs = docs_for(copy.deepcopy(SHELF_LEGACY))
+        zh = api_groups(docs, 'zh')
+        zh[0]['pages'][0]['group'], zh[0]['pages'][0]['pages'][0]['group'] = '任务', '广告投放'
+        docs, _ = regroup_docs(docs, SHELF_CONFIG, SHELF_LABELS)
+        aisa = api_groups(docs, 'zh')[0]
+        self.assertEqual((aisa['group'], aisa['pages'][0]['group'], aisa['pages'][0]['pages'][0]['group']),
+                         ('AIsa 自有 API', '任务', '广告投放'))
+        self.assertEqual(aisa['pages'][0]['pages'][0]['pages'], ['zh/tasks/ads-search'])
+
+    def test_config_rejects_bad_shelves(self):
+        cases = [
+            ({'name': 'Social', 'shelves': [{'name': 'A', 'groups': ['Douyin']}, {'name': 'A', 'groups': ['TikTok']}]},
+             'distinct names'),
+            ({'name': 'Social', 'shelves': [{'name': 'A', 'groups': []}]}, 'at least one group'),
+            ({'name': 'Social', 'shelves': [{'name': 'Douyin', 'groups': ['Douyin']}]}, 'clash'),
+            ({'name': 'Social', 'groups': ['TikTok'], 'shelves': [{'name': 'A', 'groups': ['Douyin']}]},
+             'shelves only'),
+        ]
+        for category, message in cases:
+            config = copy.deepcopy(SHELF_CONFIG)
+            config['categories'][1] = {'icon': 'hashtag', **category}
+            config['groups'] = {}
+            config['pages'] = []
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                api_nav_groups.validate(api_nav_groups.expand_shelves(config))
+        config = copy.deepcopy(SHELF_CONFIG)
+        config['categories'][2]['shelves'] = [{'name': 'Unsorted', 'groups': ['Brand New']}]
+        config['categories'][2]['groups'] = ['Brand New']
+        with self.assertRaisesRegex(ValueError, 'fallback'):
+            api_nav_groups.validate(config)
 
 
 # `operations` rules split one provider's endpoints across platforms by path.
@@ -431,6 +653,45 @@ class OperationRuleTests(unittest.TestCase):
         self.assertEqual(api_groups(docs, 'en'), expected)
         zh_social = api_groups(docs, 'zh')[1]['pages'][1]
         self.assertEqual([g['group'] for g in zh_social['pages'][-1]['pages']], ['帖子', '账户'])
+
+    def test_nested_subgroups_follow_the_configured_order_then_rule_order(self):
+        config = copy.deepcopy(OPERATION_CONFIG)
+        config['categories'][2]['subgroups'] = {'AIsa Social': ['Accounts', 'TikTok']}
+        config['operations'][2] = {'spec': 'aisa-social', 'pattern': '^/social/tiktok/', 'category': 'Social',
+                                   'group': 'AIsa Social', 'subgroup': 'TikTok'}
+        config['operations'] += [
+            {'spec': 'aisa-social', 'pattern': '^/social/x/posts', 'category': 'Social',
+             'group': 'AIsa Social', 'subgroup': ['X', 'Posts']},
+            {'spec': 'aisa-social', 'pattern': '^/social/x/', 'category': 'Social',
+             'group': 'AIsa Social', 'subgroup': ['X', 'Accounts']},
+        ]
+        groups = []
+        for path in ('/social/x/users', '/social/x/posts', '/social/tiktok/one', '/social/posts', '/social/accounts'):
+            target = api_nav_groups.operation_target(config, ('aisa-social', path))
+            api_nav_groups.locate(groups, config, target).append(path)
+        api_nav_groups.validate(config)
+        social = groups[0]['pages'][0]
+        self.assertEqual([g['group'] for g in social['pages']], ['AIsa Social'])
+        aisa = social['pages'][0]
+        # Listed subgroups first, then the others in rule order; rule order alone
+        # would put TikTok before Posts and Accounts.
+        self.assertEqual([g['group'] for g in aisa['pages']], ['Accounts', 'TikTok', 'Posts', 'X'])
+        self.assertEqual(aisa['pages'][3]['pages'], [
+            {'group': 'Posts', 'pages': ['/social/x/posts']},
+            {'group': 'Accounts', 'pages': ['/social/x/users']},
+        ])
+
+    def test_config_rejects_a_bad_subgroup_or_subgroup_order(self):
+        rule = {'spec': 'aisa-social', 'pattern': '^/x', 'category': 'Social', 'group': 'AIsa Social'}
+        for broken in ({**rule, 'subgroup': []}, {**rule, 'subgroup': ['X', 1]}, {**rule, 'subgroup': 7}):
+            config = copy.deepcopy(OPERATION_CONFIG)
+            config['operations'].append(broken)
+            with self.assertRaisesRegex(ValueError, 'name or a list of names'):
+                api_nav_groups.validate(config)
+        config = copy.deepcopy(OPERATION_CONFIG)
+        config['categories'][2]['subgroups'] = {'Unlisted': ['Accounts']}
+        with self.assertRaisesRegex(ValueError, 'unlisted group'):
+            api_nav_groups.validate(config)
 
     def test_config_rejects_an_operation_rule_without_a_spec_or_pattern(self):
         for broken in ({'pattern': '^/x', 'category': 'Commerce'}, {'spec': 'x', 'category': 'Commerce'}):
