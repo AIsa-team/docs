@@ -130,6 +130,24 @@ class RefreshTests(unittest.TestCase):
             self.assertEqual(report['checked']['provider']['fetched']['source_age_seconds'], 0)
             self.assertEqual(json.loads(path.read_text()), before)
 
+    def test_changed_content_clears_earlier_failure_on_committed_key(self):
+        import json
+        import tempfile
+        from datetime import datetime, timezone
+        from source_governance import initial_policy, receipt_key, source_report
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'openapi/upstream').mkdir(parents=True)
+            source = initial_policy({'kind': 'provider_openapi', 'url': 'https://example.test/schema', 'content_hash': 'old'})
+            (root/'openapi/upstream/provider.json').write_text(json.dumps({'info': {'x-aisa-source': source}, 'paths': {}}))
+            failed = {receipt_key(source): {'checked_at': '2026-11-22T12:00:00+00:00', 'status': 'fetch_failed', 'failure': 'TimeoutError'}}
+            updated = {'info': {'x-aisa-source': dict(source, content_hash='new')}, 'paths': {}}
+            now = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+            self.assertEqual(source_report(root, attempts=failed, checked_at=now)['sources']['provider.json']['freshness'], 'fetch_failed')
+            _, report = refresh(root, lambda *_: updated, now, attempts=failed)
+            self.assertEqual(report['attempts'][receipt_key(source)]['status'], 'confirmed')
+            self.assertNotEqual(source_report(root, attempts=report['attempts'], checked_at=now)['sources']['provider.json']['freshness'], 'fetch_failed')
+
     def test_removal_is_compared_before_historical_retention(self):
         import json
         import tempfile
