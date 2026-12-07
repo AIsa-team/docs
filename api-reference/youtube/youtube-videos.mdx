@@ -5,15 +5,23 @@ x-aisa-operation-id: "youtube.videos"
 description: "Returns a single YouTube video by URL. Required input: `url`."
 x-aisa-generated-description-sha256: "cbe14e2258aacd27be870a4dfacc785d34cfd1749899223d482e9a73fb1eaa30"
 ---
-For playback, use the official YouTube embedded player and listen for its error event. If playback fails, offer a link to `data.video.url` so the viewer can open YouTube. Show a sign-in prompt when the player explicitly requests sign-in.
+Show the video as a card rather than an embedded player. Display `data.video.thumbnailUrl` and `data.video.title`, and open `data.video.url` in a new tab when the viewer selects the card. YouTube then plays the video on its own site or app, with the viewer's account and settings.
 
-Pass this callback to the official player as `events.onError`.
+```html
+<a href="VIDEO_URL" target="_blank" rel="noopener">
+  <img src="THUMBNAIL_URL" alt="VIDEO_TITLE">
+</a>
+```
+
+An embedded player is optional. YouTube decides at playback time whether a video can play there: the owner may disallow embedding, the video may be age-restricted, or YouTube may ask the viewer to sign in. The API response cannot tell you this in advance. If you embed, pass this callback to `YT.Player` as `events.onError`. It replaces a failed player with a link to YouTube.
 ```js
 function onPlayerError({ target }) {
   const link = document.createElement("a");
   link.href = target.getVideoUrl();
-  link.textContent = "Open on YouTube";
-  target.getIframe().after(link);
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = "This video can't play here. Watch on YouTube";
+  target.getIframe().replaceWith(link);
 }
 ```
 
