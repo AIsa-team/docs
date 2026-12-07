@@ -4,6 +4,11 @@ import re
 from import_querit_reference import ReferenceTables
 
 REFERENCE_URL = 'https://docs.infra-agent.ai/Smart_Search/Cloudsway_Smart_Search/api/'
+# Since 2026-12 REFERENCE_URL is a JavaScript reader with no content in its
+# HTML. The same official site publishes each page, rendered from its
+# repository Markdown, under /_fallback/ (named by /static-fallback.json).
+# REFERENCE_URL stays the source authority; only these bytes are read.
+STATIC_REFERENCE_URL = 'https://docs.infra-agent.ai/_fallback/Smart_Search/Cloudsway_Smart_Search/api/'
 ORIGINAL_REFERENCE_URL = 'https://docs.cloudsway.net/Smart_Search/Cloudsway_Smart_Search/api/'
 VERSION = 'scripts/wrapper_cloudsway_reference.py@2'
 # Reviewed routing proof: AIsaConsole bin/cloudsway_search_api_import.sh names
@@ -118,8 +123,8 @@ def convert_reference(raw):
     return document, {'kind': 'manual', 'refresh_policy': 'automatic', 'converter': VERSION, 'path_space': 'public', 'upstream_path_sha256': UPSTREAM_PATH_SHA256,
         'original_upstream_path_template': '/search/{Endpoint}/smart',
         'public_path_mapping': 'Reviewed AIsa routing maps the account-specific Cloudsway endpoint to /apis/v1/search/smart.',
-        'source_pages': [{'url': REFERENCE_URL, 'raw_content_hash': 'sha256:' + hashlib.sha256(raw).hexdigest()}]}
+        'source_pages': [{'url': STATIC_REFERENCE_URL, 'raw_content_hash': 'sha256:' + hashlib.sha256(raw).hexdigest()}]}
 
 
 def import_reference(fetch):
-    return convert_reference(fetch(REFERENCE_URL))
+    return convert_reference(fetch(STATIC_REFERENCE_URL))
