@@ -40,6 +40,26 @@ class CustomerPricePresentationTests(unittest.TestCase):
         self.assertIn('每次成功请求 $0.001 USD', pricing_summary(pricing, 'zh'))
         self.assertEqual(price_family(dict(pricing, kind='future_tariff')), 'unknown')
 
+    def test_domain_daily_rate_and_renewal_terms_render_from_runtime_description(self):
+        pricing = {
+            'customer_pricing': 'usage_based', 'customer_unit_price_usd': .9, 'unit': 'domain_day',
+            'description': (
+                'A quote (confirm=false) costs USD $0.001 per successful request and gives the actual initial term '
+                '(15–45 days), total price, and renewal price. '
+                'A confirmed purchase is charged at the actual domain cost, up to the accepted quote. '
+                'The standard renewal is $27 per domain per 30 days. '
+                'Wallet collection is scheduled five days before expiry by default, with a payment cutoff four days before expiry.'
+            ),
+        }
+        for language, terms in (
+            ('en', ('$0.9 USD per domain per day', '15–45 days', 'five days before expiry', 'four days before expiry')),
+            ('zh', ('每个域名每天 $0.9 USD', '首期为 15–45 天', '到期前 5 天', '到期前 4 天')),
+        ):
+            with self.subTest(language=language):
+                text = pricing_summary(pricing, language)
+                for term in terms:
+                    self.assertIn(term, text)
+
     def test_customer_price_overrides_supplier_kind_and_is_not_multiplied_again(self):
         for cost in ('explicit_zero', 'fixed_success', 'response_units', 'response_usd',
                      'response_count', 'request_formula', 'plan_units', 'response_components'):

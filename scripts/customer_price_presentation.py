@@ -41,6 +41,8 @@ def price_family(pricing):
         return 'fixed_success'
     if kind:
         return 'unknown'
+    if pricing.get('customer_pricing') == 'usage_based' and pricing.get('unit') == 'domain_day':
+        return 'request_dependent'
     cost = pricing.get('cost_contract')
     if cost in {'fixed_success', 'request_formula', 'plan_units'}:
         # A fixed supplier label can still use a request-dependent estimator.
@@ -162,6 +164,33 @@ def fixed_request_summary(pricing, zh):
     return ' '.join(parts) or unavailable
 
 
+def domain_day_description(pricing, zh):
+    description = pricing.get('description')
+    if not isinstance(description, str):
+        return ''
+    if zh:
+        description = re.sub(
+            r'A quote \(confirm=false\) costs USD (\$[0-9.]+) per successful request and gives the actual initial term '
+            r'\(([0-9]+[–-][0-9]+) days\), total price, and renewal price\.',
+            r'使用 confirm=false 查询报价，每次成功请求收取 \1 USD。首期为 \2 天，报价会列出实际天数、总价和续费价。',
+            description,
+        )
+        description = description.replace(
+            'A confirmed purchase is charged at the actual domain cost, up to the accepted quote.',
+            '确认购买后按域名实际费用扣款，最高为已接受的报价。',
+        )
+        description = re.sub(
+            r'The standard renewal is (\$[0-9.]+) per domain per ([0-9]+) days\.',
+            r'标准续费为每个域名每 \2 天 \1 USD。',
+            description,
+        )
+        description = description.replace(
+            'Wallet collection is scheduled five days before expiry by default, with a payment cutoff four days before expiry.',
+            '默认在到期前 5 天从 AIsa 钱包预留续费金额，付款截止为到期前 4 天。',
+        ).replace('。 ', '。')
+    return literal(description.strip())
+
+
 def pricing_summary(pricing, language='en'):
     if not isinstance(pricing, dict) or not pricing:
         return ''
@@ -210,7 +239,15 @@ def pricing_summary(pricing, language='en'):
                     pricing.get('estimate_unavailable_reason') not in (None, '', 'request_dependent_units')):
                 unit_price = None
             if unit_price is not None:
-                summary += ' ' + t(f'Published reference price: {unit_price} USD per billable unit.', f'公开参考价格：每计费单位 {unit_price} USD。')
+                if pricing.get('unit') == 'domain_day':
+                    summary += ' ' + t(f'Published reference price: {unit_price} USD per domain per day.',
+                                       f'公开参考价格：每个域名每天 {unit_price} USD。')
+                    description = domain_day_description(pricing, zh)
+                    if description:
+                        summary += ' ' + description
+                else:
+                    summary += ' ' + t(f'Published reference price: {unit_price} USD per billable unit.',
+                                       f'公开参考价格：每计费单位 {unit_price} USD。')
             if total is not None:
                 summary += ' ' + t(f'Default request estimate: {total} USD.', f'默认请求预估费用：{total} USD。')
                 if family != 'unknown':
