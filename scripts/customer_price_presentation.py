@@ -37,10 +37,10 @@ def price_family(pricing):
     kind = pricing.get('kind')
     if kind in {'no_customer_charge', 'fixed_request', 'metered_event', 'metered_result', 'model_catalog', 'unpriced'}:
         return kind
+    if kind in (None, '', 'fixed_success') and pricing.get('customer_pricing') == 'fixed_success':
+        return 'fixed_success'
     if kind:
         return 'unknown'
-    if pricing.get('customer_pricing') == 'fixed_success':
-        return 'fixed_success'
     cost = pricing.get('cost_contract')
     if cost in {'fixed_success', 'request_formula', 'plan_units'}:
         # A fixed supplier label can still use a request-dependent estimator.

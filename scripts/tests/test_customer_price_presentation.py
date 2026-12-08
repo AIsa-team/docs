@@ -33,6 +33,13 @@ RESOURCE_PRICING = {
 
 
 class CustomerPricePresentationTests(unittest.TestCase):
+    def test_published_fixed_success_kind_preserves_customer_tariff(self):
+        pricing = {'kind': 'fixed_success', 'customer_pricing': 'fixed_success',
+                   'default_request_estimate_usd': .001}
+        self.assertIn('$0.001 USD per successful request', pricing_summary(pricing, 'en'))
+        self.assertIn('每次成功请求 $0.001 USD', pricing_summary(pricing, 'zh'))
+        self.assertEqual(price_family(dict(pricing, kind='future_tariff')), 'unknown')
+
     def test_customer_price_overrides_supplier_kind_and_is_not_multiplied_again(self):
         for cost in ('explicit_zero', 'fixed_success', 'response_units', 'response_usd',
                      'response_count', 'request_formula', 'plan_units', 'response_components'):
