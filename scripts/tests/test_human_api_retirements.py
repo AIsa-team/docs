@@ -113,7 +113,7 @@ class RetirementTests(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         policy=json.loads((root/'docs/human-api-retirements-social-overseas.json').read_text())
         rows=policy['operations'];retired={row['page'] for row in rows}
-        self.assertEqual(len(rows),147);self.assertEqual(len({(r['method'],r['path']) for r in rows}),147)
+        self.assertEqual(len(rows),145);self.assertEqual(len({(r['method'],r['path']) for r in rows}),145)
         overseas=('instagram','tiktok','twitter','youtube','linkedin','reddit','threads','telegram')
         nav=(root/'docs.json').read_text()
         for row in rows:
