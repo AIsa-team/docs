@@ -134,7 +134,10 @@ def refresh(root, fetch=import_source, checked_at=None, receipts=None, attempts=
                                           **evidence}
             if not policy_errors(updated_source):
                 receipts[receipt_key(updated_source)] = acquisition_receipt(updated_source, checked_at)
-            attempts[receipt_key(updated_source)] = {'checked_at': checked_at.isoformat(), 'status': 'confirmed'}
+            # The committed key stays current until the staged update merges, so
+            # a successful acquisition also clears an earlier failure recorded on it.
+            for key in {receipt_key(source), receipt_key(updated_source)}:
+                attempts[key] = {'checked_at': checked_at.isoformat(), 'status': 'confirmed'}
             report['sources'][path.name] = observation(updated_source, receipts, checked_at, 'changed')
         except Exception as exc:
             attempts[receipt_key(source)] = {'checked_at': checked_at.isoformat(), 'status': 'fetch_failed', 'failure': type(exc).__name__}

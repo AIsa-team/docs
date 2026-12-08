@@ -47,7 +47,15 @@ class CurrentPrimaryQueryAmendmentTests(unittest.TestCase):
                     continue
                 op = document['paths'][row['source_path']][row['method']]
                 op['parameters'] = [p for p in op['parameters'] if not (p.get('in') == 'query' and p.get('name') == row['field'])]
-            self.assertEqual(digest(document), original['unchanged_declarations_sha256'])
+            expected = original['unchanged_declarations_sha256']
+            if name == 'openapi/upstream/instagram.json':
+                # The Dec 5 Reels search correction supersedes two declarations.
+                expected = 'sha256:0fd8dab579da401a9d95219178efe48ce60a22ca02d230ff26097812c0a217cb'
+                search = document['paths']['/instagram/reels/search']['get']
+                date = next(p for p in search['parameters'] if p['name'] == 'date_posted')
+                self.assertEqual(date['schema']['enum'], ['last-week', 'last-month', 'last-year'])
+                self.assertIn(date['example'], date['schema']['enum'])
+            self.assertEqual(digest(document), expected)
 
 
 if __name__ == '__main__':
