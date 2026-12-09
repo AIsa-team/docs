@@ -63,6 +63,8 @@ def price_family(pricing):
     kind = pricing.get('kind')
     if kind in {'no_customer_charge', 'fixed_request', 'metered_event', 'metered_result', 'model_catalog', 'unpriced'}:
         return kind
+    if kind == 'fixed_success' and pricing.get('customer_pricing') == 'fixed_success':
+        return kind
     if kind:
         return 'unknown'
     if pricing.get('customer_pricing') == 'fixed_success':
@@ -121,6 +123,32 @@ def event_description(pricing, zh):
         for source, translated in translations.items():
             description = description.replace(source, translated)
     return literal(description.strip())
+
+
+def domain_day_summary(pricing, zh):
+    amount = usd(pricing.get('customer_unit_price_usd'))
+    if not amount:
+        return ''
+    lead = (f'参考价格：每个发送域名每天 {amount} USD。' if zh else
+            f'Reference price: {amount} USD per sending domain per day.')
+    terms = pricing.get('description')
+    if not isinstance(terms, str) or not terms.strip():
+        return lead
+    if zh:
+        translations = (
+            (r'A quote \(confirm=false\) costs (USD \$[\d.]+) per successful request and gives the actual initial term \((\d+–\d+) days\), total price, and renewal price\.',
+             r'每次成功报价请求（confirm=false）收费 \1。报价包含实际首购周期（\2 天）、总价及续费价格。'),
+            (r'A confirmed purchase is charged at the actual domain cost, up to the accepted quote\.',
+             '确认购买后按域名的实际费用从钱包扣款，最高不超过已接受的报价。'),
+            (r'The standard renewal is (\$[\d.]+) per domain per (\d+) days\.',
+             r'标准续费价格为每个域名每 \2 天 \1 USD。'),
+            (r'Wallet collection is scheduled (\w+) days before expiry by default, with a payment cutoff (\w+) days before expiry\.',
+             lambda m: '默认在到期前 {} 天从钱包扣款，付款截止时间为到期前 {} 天。'.format(
+                 {'five': '5'}.get(m[1], m[1]), {'four': '4'}.get(m[2], m[2]))),
+        )
+        for source, translated in translations:
+            terms = re.sub(source, translated, terms)
+    return lead + ' ' + literal(terms.strip())
 
 
 def fixed_conditions(pricing, zh):
@@ -226,6 +254,11 @@ def pricing_summary(pricing, language='en'):
     if family == 'unpriced':
         return t('Historical archive: disabled, cannot be called, and no price is published.',
                  '历史归档接口：已停用，不可调用，价格未发布。')
+    if family == 'request_dependent' and pricing.get('unit') == 'domain_day' and not (
+            pricing.get('reference_unavailable') or pricing.get('estimate_unavailable_reason') not in (None, '', 'request_dependent_units')):
+        summary = domain_day_summary(pricing, zh)
+        if summary:
+            return summary
     if family == 'fixed_request':
         summary = fixed_request_summary(pricing, zh)
     elif family == 'metered_event':
