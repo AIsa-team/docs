@@ -1,0 +1,28 @@
+---
+openapi: "zh/tasks/openapi.json POST /v1/tasks/seo.get_ai_app_answer"
+title: "获取 AI 应用（豆包、DeepSeek 等）对问题的回答"
+---
+
+## 异步提交与结果查询
+
+1. 发送 `POST /v1/tasks/seo.get_ai_app_answer`，并提供唯一的 `Idempotency-Key`。重发同一笔请求时复用原键和请求体。返回 HTTP `202` 表示已受理，请保存任务 `id` 和 `Location` 中的相对地址。
+2. 按 `Retry-After` 返回的秒数等待，再用同一个 API key 请求 `GET /v1/tasks/seo.get_ai_app_answer/jobs/{job_id}`，将 `{job_id}` 替换为返回的 `id`。也可以将 `Location` 直接拼到 API 域名后查询。`status` 为 `queued`、`running` 或 `settling` 时继续轮询。
+3. `status` 为 `completed`、`failed` 或 `cancelled` 时停止。`completed` 时读取 `output`，其中 `output.status` 为 `not_found` 表示正常查空。`failed` 时查看 `error.code`、`error.retryable` 和 `error.retry_hint`。
+
+```bash
+curl -H "Authorization: Bearer $AISA_API_KEY" "${AISA_API_BASE}/v1/tasks/seo.get_ai_app_answer/jobs/${JOB_ID}"
+```
+
+上方请求和响应面板使用此 API 发布的 Schema。条件必填和参数组合限制属于请求契约；组合筛选条件或账号身份前，请查看完整 Schema。
+
+## 计费
+
+| 输入 | 计价单位 | 价格 (USD) |
+| --- | --- | --- |
+| 所有有效输入 | 每次成功请求 | 0.08856 |
+
+成功交付才收费；正常查空不收费。
+
+发送相同请求并带上 `X-AISA-Cost-Mode: quote`，获取与输入对应的报价；报价不执行任务，也不预扣资金。实际执行时预扣预计请求费用，按上述规则结算。用 `X-AISA-Max-Price-USD` 设置价格上限。
+
+执行任务时使用 `Idempotency-Key`。错误时查看 `error.code`、`error.request_id`、`error.retryable` 和 `error.retry_hint`。提示先核对结算时，应先查询原请求再决定是否重试；不能把待结算当作已退款。
