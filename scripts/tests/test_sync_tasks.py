@@ -660,6 +660,21 @@ class DynamicTests(unittest.TestCase):
             by_lang = {e["language"]: e["tabs"][0]["groups"][1]["pages"][1]["group"] for e in docs["navigation"]["languages"]}
             self.assertEqual({"en": "People & Contacts", "zh": "人与联系方式"}, by_lang)
 
+    def test_geo_tasks_get_their_own_group_next_to_seo(self):
+        seo_tasks = tasks(detail("seo.get_serp"), detail("seo.get_ai_answer"), detail("seo.track_ai_mentions"))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs.json").write_text(json.dumps(navigation()))
+            sync.write(root, seo_tasks, "https://api.aisa.one")
+            docs = json.loads((root / "docs.json").read_text())
+            for entry in docs["navigation"]["languages"]:
+                groups = {g["group"]: g["pages"] for g in entry["tabs"][0]["groups"][1]["pages"][1:]}
+                zh = entry["language"] == "zh"
+                geo = groups["GEO（AI 可见度）" if zh else "GEO (AI visibility)"]
+                prefix = "zh/tasks/" if zh else "tasks/"
+                self.assertEqual({prefix + "seo-get_ai_answer", prefix + "seo-track_ai_mentions"}, set(geo))
+                self.assertEqual([prefix + "seo-get_serp"], groups["SEO"])
+
     def test_three_segment_platform_tasks_nest_by_domain_platform_and_keep_two_segment_flat(self):
         commerce_ids = (
             "commerce.alibaba-1688.get_product",

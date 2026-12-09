@@ -159,14 +159,15 @@ class RegroupTests(unittest.TestCase):
 
 class AIsaApisGroupTests(unittest.TestCase):
     """AIsa's own APIs, Tasks first, share one top-level group in both languages."""
-    SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'trade', 'aisa-connector', 'aisa-messaging')
+    SPECS = ('aisa-social', 'aisa-ads', 'aisa-commerce', 'trade', 'aisa-connector', 'aisa-messaging',
+             'aisa-cold-email')
 
     def test_repository_config_places_every_aisa_api_in_the_aisa_apis_group(self):
         config = api_nav_groups.load(ROOT)
         category = next(c for c in config['categories'] if c['name'] == 'AIsa APIs')
         self.assertTrue(category.get('top'))
         for title in ('AIsa Social', 'AIsa Ads', 'AIsa commerce', 'Global Trade & Customs', 'AIsa Connect',
-                      'AIsa Messaging'):
+                      'AIsa Messaging', 'Cold Email'):
             self.assertEqual(api_nav_groups.target_for(config, title)['category'], 'AIsa APIs', title)
         rules = [r for r in config['operations'] if r['spec'] in self.SPECS]
         self.assertTrue(rules)
@@ -184,7 +185,7 @@ class AIsaApisGroupTests(unittest.TestCase):
             # Tasks (written by sync_tasks.py) comes first, then the products.
             self.assertEqual([g['group'] for g in home['pages']],
                              [label('Tasks'), 'AIsa Social', 'AIsa Ads', 'AIsa commerce', 'AIsa Trade', 'AIsa Connect',
-                              'AIsa Messaging'])
+                              'AIsa Messaging', 'AIsa Cold Email'])
             def own(pages):
                 return {page for page in pages
                         if page.removeprefix(prefix).split('/')[:2] in [['api-reference', spec] for spec in self.SPECS]}

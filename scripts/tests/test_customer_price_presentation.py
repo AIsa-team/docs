@@ -48,6 +48,30 @@ class CustomerPricePresentationTests(unittest.TestCase):
                     self.assertNotIn('预估', text)
                     self.assertNotIn('estimate', text)
 
+    def test_explicit_fixed_success_kind_renders_the_customer_price(self):
+        pricing = {'kind': 'fixed_success', 'customer_pricing': 'fixed_success',
+                   'default_request_estimate_usd': .001}
+        self.assertIn('$0.001 USD per successful request', pricing_summary(pricing))
+        self.assertIn('每次成功请求 $0.001 USD', pricing_summary(pricing, 'zh'))
+
+    def test_domain_day_price_includes_the_contract_terms_in_both_languages(self):
+        pricing = {
+            'cost_contract': 'request_formula', 'customer_pricing': 'usage_based',
+            'unit': 'domain_day', 'customer_unit_price_usd': .90,
+            'description': (
+                'A quote (confirm=false) costs USD $0.001 per successful request and gives the actual '
+                'initial term (15–45 days), total price, and renewal price. '
+                'A confirmed purchase is charged at the actual domain cost, up to the accepted quote. '
+                'The standard renewal is $27 per domain per 30 days. '
+                'Wallet collection is scheduled five days before expiry by default, with a payment cutoff four days before expiry.'),
+        }
+        for language, expected in (
+                ('en', ('$0.9 USD per sending domain per day', '15–45 days', 'five days before expiry')),
+                ('zh', ('每个发送域名每天 $0.9 USD', '15–45 天', '到期前 5 天', '到期前 4 天'))):
+            summary = pricing_summary(pricing, language)
+            for text in ('$0.001', '$27', *expected):
+                self.assertIn(text, summary)
+
     def test_dynamic_families_keep_estimates_and_never_guess_customer_units(self):
         cases = {'fixed_success': 'request_dependent', 'request_formula': 'request_dependent',
                  'plan_units': 'request_dependent', 'response_count': 'result_dependent',
