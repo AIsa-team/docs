@@ -36,6 +36,7 @@ COPY = {
         "accepted": "Job accepted", "job": "Job status and result",
         "async_flow": "## Submit and poll an asynchronous Task\n\n1. Send `POST {path}` with a unique `{idempotency_header}`. To repeat the same submission, reuse the same key and body. HTTP `{submit_status}` returns a Job. Save its `id` and the relative URL in `{poll_location_header}`.\n2. Wait the number of seconds in `{poll_interval_header}`, then call `GET {get_path}` with the same API key, replacing `{{job_id}}` with the returned `id`. You can use the `{poll_location_header}` URL directly with the API origin. Keep polling while `status` is `queued`, `running`, or `settling`.\n3. Stop at `completed`, `failed`, or `cancelled`. For `completed`, read `output`. An `output.status` of `not_found` is a normal empty result. For `failed`, read `error.code`, `error.retryable`, and `error.retry_hint`.\n",
         "commerce": "Commerce", "social": "Social", "creators": "Creators", "people": "People",
+        "seo": "SEO", "geo": "GEO (AI visibility)",
     },
     "zh": {
         "group": "任务", "tab": "API 参考", "overview": "概览",
@@ -49,8 +50,18 @@ COPY = {
         "accepted": "任务已受理", "job": "任务状态与结果",
         "async_flow": "## 异步提交与结果查询\n\n1. 发送 `POST {path}`，并提供唯一的 `{idempotency_header}`。重发同一笔请求时复用原键和请求体。返回 HTTP `{submit_status}` 表示已受理，请保存任务 `id` 和 `{poll_location_header}` 中的相对地址。\n2. 按 `{poll_interval_header}` 返回的秒数等待，再用同一个 API key 请求 `GET {get_path}`，将 `{{job_id}}` 替换为返回的 `id`。也可以将 `{poll_location_header}` 直接拼到 API 域名后查询。`status` 为 `queued`、`running` 或 `settling` 时继续轮询。\n3. `status` 为 `completed`、`failed` 或 `cancelled` 时停止。`completed` 时读取 `output`，其中 `output.status` 为 `not_found` 表示正常查空。`failed` 时查看 `error.code`、`error.retryable` 和 `error.retry_hint`。\n",
         "commerce": "电商", "social": "社媒", "creators": "达人", "people": "人物与联系",
+        "seo": "SEO", "geo": "GEO（AI 可见度）",
     },
 }
+# GEO Tasks (what AI assistants and AI apps answer, cite and recommend) keep
+# their seo.* ids but get their own navigation group next to SEO.
+GEO_TASKS = frozenset({"seo.get_ai_answer", "seo.track_ai_mentions", "seo.get_ai_app_answer"})
+
+
+def nav_domain(detail: dict) -> str:
+    return "geo" if detail["task_id"] in GEO_TASKS else detail["domain"]
+
+
 # Matches packages/tasklayer/identity.go in AIsaServices: supports both
 # 2-segment (domain.action) and 3-segment platform-qualified
 # (domain.platform.action) Task IDs.
@@ -399,7 +410,7 @@ def write(root: Path, tasks: list[dict], api: str, release=None) -> None:
             domain_labels = {}
             for task in tasks:
                 d = task[language]
-                domain = d["domain"]
+                domain = nav_domain(d)
                 entry_bucket = by_domain.setdefault(domain, {"direct": [], "platforms": {}, "platform_labels": {}})
                 page = page_path(language, slug(d["task_id"]))
                 parts = d["task_id"].split(".")
@@ -410,7 +421,7 @@ def write(root: Path, tasks: list[dict], api: str, release=None) -> None:
                         entry_bucket["platform_labels"][platform] = platform_label(platform, language, d)
                 else:
                     entry_bucket["direct"].append(page)
-                label = d.get("domain_label")
+                label = d.get("domain_label") if domain == d["domain"] else None
                 if isinstance(label, str) and label.strip() and domain not in domain_labels:
                     domain_labels[domain] = label.strip()
             domain_groups = []
