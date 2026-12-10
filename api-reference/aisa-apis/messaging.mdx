@@ -1,0 +1,288 @@
+---
+title: "AIsa Messaging"
+sidebarTitle: "Overview"
+description: "Read and answer WhatsApp Business chats and Gmail or Outlook mailboxes through one connection model, and run Meta's Business Agent on a WhatsApp number."
+---
+
+AIsa Messaging gives your app one API for the conversations your users have with their customers. It works on mailboxes and numbers that your users connect: a WhatsApp Business number, a Gmail mailbox or an Outlook mailbox. AIsa hosts the sign-in, so your app never handles platform passwords or tokens, and it returns messages in one shape per channel.
+
+Use it to build an inbox, a support copilot or a WhatsApp assistant. To publish posts or answer comments on social accounts, use [AIsa Social](/api-reference/aisa-apis/social). To send outbound sales sequences from new domains, use [AIsa Cold Email](/api-reference/aisa-apis/cold-email).
+
+## What each part does
+
+| Part | Use it to |
+| --- | --- |
+| **Connections** | Connect a WhatsApp number, a Google mailbox or a Microsoft mailbox, check its status and disconnect it. |
+| **Email** | List threads and messages, read a thread, send, reply, mark as read or starred, move to trash and download attachments. |
+| **WhatsApp inbox** | List conversations, read their messages, reply, and send an approved template to a phone number. |
+| **WhatsApp templates** | Create, review, update and delete message templates, or start from Meta's template library. |
+| **WhatsApp number & profile** | Register the number, set the business profile and username, block users, and set ice breakers and commands. |
+| **WhatsApp groups** | Create groups, manage participants and join requests, and create invite links. |
+| **WhatsApp Flows** | Build, preview and publish WhatsApp Flows (in-chat forms), and read their responses. |
+| **WhatsApp commerce & conversions** | Link a product catalog to the number and send conversion events for click-to-WhatsApp ads. |
+| **Business agent** | Set up Meta's Business Agent on a number: knowledge, skills, connectors, settings, tests and evaluations. |
+
+## Workflow
+
+<Steps>
+  <Step title="Connect a channel">
+    [Connect a platform](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_conne_08724c) with `whatsapp`, `google` or `microsoft`. Open the returned `authUrl` in a browser. For WhatsApp, `onboarding=api` is for a number used only through the API, and `business_app` (the default) keeps the number on the WhatsApp Business app. To connect WhatsApp with your own Meta token instead, use [Connect a platform with its credentials](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_conn_aaf1e3).
+  </Step>
+  <Step title="Wait for the connection">
+    Poll [Get a connect session](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_conne_49a514) until `state` is `completed`, `failed` or `expired`. A completed session has the `connectionId` (`msc_…`). Every other call names the connection with `connectionId`.
+  </Step>
+  <Step title="Read conversations">
+    Email: [List email threads](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_f221e4), then [Get an email thread with its messages](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_4669a3). WhatsApp: [List WhatsApp conversations](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_ef0748), then [Read WhatsApp messages](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_278259).
+  </Step>
+  <Step title="Answer">
+    Email: [Reply to an email](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_emai_fed66d) or [Send an email](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_emai_7a2d4d). WhatsApp: [Reply to a WhatsApp conversation](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_666fdd). To start a WhatsApp conversation yourself, [send an approved template](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_f9872b).
+  </Step>
+</Steps>
+
+### Set up the Business Agent on a WhatsApp number
+
+1. [Get agent setup status](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_43c096) says whether the number is eligible, whether Meta's terms are accepted, and whether an agent exists and is on.
+2. [Create the agent](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_fb8332) once. It is not idempotent. Calls in the first minute can answer `business_agent_not_found` while Meta prepares the workspace.
+3. Give it knowledge and skills: business information, FAQs, files, websites to crawl, skills and connectors.
+4. Test it with [Send a test message](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_d51c10). The test runs in Meta's sandbox, with no WhatsApp user.
+5. Turn it on with [Update agent settings](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_bus_3272ae). Start with `ai_audience: ALLOWLISTED_ONLY` and a few allowlisted numbers. `EVERYONE` needs a payment method on Meta's Business Agent billable account.
+
+## Quick start
+
+Connect a Gmail mailbox and send one email.
+
+```bash
+export AISA_API_KEY=YOUR_AISA_API_KEY
+
+# 1. Start the hosted sign-in, then open authUrl in a browser
+curl "https://api.aisa.one/apis/v1/social/messaging/connect/google" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 2. Poll the session until state is completed; keep connectionId (msc_...)
+curl "https://api.aisa.one/apis/v1/social/messaging/connect/sessions/SESSION_ID" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 3. Read the newest threads in the inbox
+curl "https://api.aisa.one/apis/v1/social/messaging/email/threads?connectionId=msc_...&folder=inbox" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 4. Send an email from the connected mailbox
+curl -X POST "https://api.aisa.one/apis/v1/social/messaging/email/messages/send?connectionId=msc_..." \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Idempotency-Key: first-email-001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": [{"email": "pat@example.com", "name": "Pat"}],
+    "subject": "Your order has shipped",
+    "text": "Hi Pat, your order left our warehouse today."
+  }'
+```
+
+## Good to know
+
+- **Writes.** Sending, replying and changing settings need the `messaging:write` scope, and AIsa audits them. AIsa never retries a write for you. Send an `Idempotency-Key`: a retry with the same key returns the first result instead of acting twice.
+- **Connection status.** A connection is `active`, `needs_reconnect` or `disconnected`. [List messaging connections](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_connections) refreshes it at most once a minute; `refresh=true` forces a refresh.
+- **WhatsApp templates.** A custom template goes to Meta for review, which can take up to 24 hours. A template from Meta's library is approved already.
+- **WhatsApp PIN.** If a number has its own two-step verification PIN, sends can fail with a misleading permission error. Run [Register a connected WhatsApp number on the Cloud API](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_1a4150) with the PIN.
+
+## All endpoints
+
+{/* endpoint-list:start (generated by scripts/regroup_api_reference.py from docs.json; do not edit) */}
+<AccordionGroup>
+  <Accordion title="Connections (6)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get a connect session](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_conne_49a514) | `GET /apis/v1/social/messaging/connect/sessions/{sessionId}` |
+| [Connect a platform](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_conne_08724c) | `GET /apis/v1/social/messaging/connect/{platform}` |
+| [Connect a platform with its credentials](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_conn_aaf1e3) | `POST /apis/v1/social/messaging/connect/{platform}/credentials` |
+| [List messaging connections](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_connections) | `GET /apis/v1/social/messaging/connections` |
+| [Disconnect a messaging connection](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_co_f7b8df) | `DELETE /apis/v1/social/messaging/connections/{connectionId}` |
+| [Get a messaging connection](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_conne_f7b8df) | `GET /apis/v1/social/messaging/connections/{connectionId}` |
+
+  </Accordion>
+  <Accordion title="Email (11)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Download an attachment](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_af34e1) | `GET /apis/v1/social/messaging/email/attachments/{attachmentId}` |
+| [List mailbox folders](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_388f68) | `GET /apis/v1/social/messaging/email/folders` |
+| [List email messages](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_ee3658) | `GET /apis/v1/social/messaging/email/messages` |
+| [Send an email](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_emai_7a2d4d) | `POST /apis/v1/social/messaging/email/messages/send` |
+| [Move a message to trash](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_em_76a5e1) | `DELETE /apis/v1/social/messaging/email/messages/{messageId}` |
+| [Get an email message](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_76a5e1) | `GET /apis/v1/social/messaging/email/messages/{messageId}` |
+| [Mark read or starred, or move a message](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_ema_76a5e1) | `PATCH /apis/v1/social/messaging/email/messages/{messageId}` |
+| [Reply to an email](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_emai_fed66d) | `POST /apis/v1/social/messaging/email/messages/{messageId}/reply` |
+| [List email threads](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_f221e4) | `GET /apis/v1/social/messaging/email/threads` |
+| [Get an email thread with its messages](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_email_4669a3) | `GET /apis/v1/social/messaging/email/threads/{threadId}` |
+| [Update every message in a thread](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_ema_4669a3) | `PATCH /apis/v1/social/messaging/email/threads/{threadId}` |
+
+  </Accordion>
+  <Accordion title="WhatsApp inbox (5)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List WhatsApp conversations](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_ef0748) | `GET /apis/v1/social/messaging/whatsapp/conversations` |
+| [Read WhatsApp messages](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_278259) | `GET /apis/v1/social/messaging/whatsapp/conversations/{conversationId}/messages` |
+| [Reply to a WhatsApp conversation](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_666fdd) | `POST /apis/v1/social/messaging/whatsapp/conversations/{conversationId}/reply` |
+| [Download WhatsApp media](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_5e1d82) | `GET /apis/v1/social/messaging/whatsapp/media/{mediaId}` |
+| [Send an approved WhatsApp template to one phone number](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_f9872b) | `POST /apis/v1/social/messaging/whatsapp/messages/send` |
+
+  </Accordion>
+  <Accordion title="WhatsApp templates (9)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Look up a library template](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_cd1fed) | `GET /apis/v1/social/messaging/whatsapp/template-library` |
+| [List templates](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_d4bd65) | `GET /apis/v1/social/messaging/whatsapp/templates` |
+| [Create template](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_d4bd65) | `POST /apis/v1/social/messaging/whatsapp/templates` |
+| [Delete template by id](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_443769) | `DELETE /apis/v1/social/messaging/whatsapp/templates/id/{templateId}` |
+| [Get template by id](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_443769) | `GET /apis/v1/social/messaging/whatsapp/templates/id/{templateId}` |
+| [Update template by id](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_wha_443769) | `PATCH /apis/v1/social/messaging/whatsapp/templates/id/{templateId}` |
+| [Delete template](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_63f36d) | `DELETE /apis/v1/social/messaging/whatsapp/templates/{templateName}` |
+| [Get template](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_63f36d) | `GET /apis/v1/social/messaging/whatsapp/templates/{templateName}` |
+| [Update template](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_wha_63f36d) | `PATCH /apis/v1/social/messaging/whatsapp/templates/{templateName}` |
+
+  </Accordion>
+  <Accordion title="WhatsApp number & profile (22)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List account notifications](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_c00842) | `GET /apis/v1/social/messaging/whatsapp/account-events` |
+| [Unblock users](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_8ce90c) | `DELETE /apis/v1/social/messaging/whatsapp/block-users` |
+| [List blocked users](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_8ce90c) | `GET /apis/v1/social/messaging/whatsapp/block-users` |
+| [Block users](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_8ce90c) | `POST /apis/v1/social/messaging/whatsapp/block-users` |
+| [Check if a user is blocked](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_22756f) | `GET /apis/v1/social/messaging/whatsapp/block-users/status` |
+| [Get business profile](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_3d280b) | `GET /apis/v1/social/messaging/whatsapp/business-profile` |
+| [Update business profile](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_3d280b) | `POST /apis/v1/social/messaging/whatsapp/business-profile` |
+| [Get display name status](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_31a19b) | `GET /apis/v1/social/messaging/whatsapp/business-profile/display-name` |
+| [Request display name change](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_31a19b) | `POST /apis/v1/social/messaging/whatsapp/business-profile/display-name` |
+| [Upload profile picture](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_0be576) | `POST /apis/v1/social/messaging/whatsapp/business-profile/photo` |
+| [Delete business username](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_12aeec) | `DELETE /apis/v1/social/messaging/whatsapp/business-profile/username` |
+| [Get business username](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_12aeec) | `GET /apis/v1/social/messaging/whatsapp/business-profile/username` |
+| [Set business username](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_12aeec) | `POST /apis/v1/social/messaging/whatsapp/business-profile/username` |
+| [Get username suggestions](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_d15821) | `GET /apis/v1/social/messaging/whatsapp/business-profile/username/suggestions` |
+| [Clear ice breakers and commands](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_9ef6f1) | `DELETE /apis/v1/social/messaging/whatsapp/conversational-automation` |
+| [Get ice breakers and commands](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_9ef6f1) | `GET /apis/v1/social/messaging/whatsapp/conversational-automation` |
+| [Set ice breakers and commands](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_9ef6f1) | `POST /apis/v1/social/messaging/whatsapp/conversational-automation` |
+| [Get number status](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_8522df) | `GET /apis/v1/social/messaging/whatsapp/number-info` |
+| [Get pricing analytics](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_a49313) | `GET /apis/v1/social/messaging/whatsapp/pricing-analytics` |
+| [Register a connected WhatsApp number on the Cloud API](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_1a4150) | `POST /apis/v1/social/messaging/whatsapp/register` |
+| [Request a Meta re-verification code for a BYO WhatsApp number](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_80dc71) | `POST /apis/v1/social/messaging/whatsapp/request-code` |
+| [Verify the Meta re-verification code for a BYO WhatsApp number](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_ac046a) | `POST /apis/v1/social/messaging/whatsapp/verify-code` |
+
+  </Accordion>
+  <Accordion title="WhatsApp groups (11)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List active groups](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_174d92) | `GET /apis/v1/social/messaging/whatsapp/wa-groups` |
+| [Create group](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_174d92) | `POST /apis/v1/social/messaging/whatsapp/wa-groups` |
+| [Delete group](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_648749) | `DELETE /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}` |
+| [Get group info](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_648749) | `GET /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}` |
+| [Update group settings](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_648749) | `POST /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}` |
+| [Create invite link](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_bae7bd) | `POST /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}/invite-link` |
+| [Reject join requests](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_23f412) | `DELETE /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}/join-requests` |
+| [List join requests](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_23f412) | `GET /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}/join-requests` |
+| [Approve join requests](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_23f412) | `POST /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}/join-requests` |
+| [Remove participants](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_ae55b5) | `DELETE /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}/participants` |
+| [Add participants](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_ae55b5) | `POST /apis/v1/social/messaging/whatsapp/wa-groups/{groupId}/participants` |
+
+  </Accordion>
+  <Accordion title="WhatsApp Flows (14)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List flow responses](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_dd64d5) | `GET /apis/v1/social/messaging/whatsapp/flow-responses` |
+| [List flows](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_0d3084) | `GET /apis/v1/social/messaging/whatsapp/flows` |
+| [Create flow](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_0d3084) | `POST /apis/v1/social/messaging/whatsapp/flows` |
+| [Get Flows encryption key status](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_660dd1) | `GET /apis/v1/social/messaging/whatsapp/flows/encryption-key` |
+| [Register a Flows encryption key](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_660dd1) | `POST /apis/v1/social/messaging/whatsapp/flows/encryption-key` |
+| [Delete flow](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_244ce7) | `DELETE /apis/v1/social/messaging/whatsapp/flows/{flowId}` |
+| [Get flow](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_244ce7) | `GET /apis/v1/social/messaging/whatsapp/flows/{flowId}` |
+| [Update flow](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_wha_244ce7) | `PATCH /apis/v1/social/messaging/whatsapp/flows/{flowId}` |
+| [Deprecate flow](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_735114) | `POST /apis/v1/social/messaging/whatsapp/flows/{flowId}/deprecate` |
+| [Get flow JSON asset](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_879b14) | `GET /apis/v1/social/messaging/whatsapp/flows/{flowId}/json` |
+| [Upload flow JSON](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_whats_879b14) | `PUT /apis/v1/social/messaging/whatsapp/flows/{flowId}/json` |
+| [Get flow preview URL](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_ad846e) | `GET /apis/v1/social/messaging/whatsapp/flows/{flowId}/preview` |
+| [Publish flow](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_3295e7) | `POST /apis/v1/social/messaging/whatsapp/flows/{flowId}/publish` |
+| [List flow versions](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_32305c) | `GET /apis/v1/social/messaging/whatsapp/flows/{flowId}/versions` |
+
+  </Accordion>
+  <Accordion title="WhatsApp commerce & conversions (9)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Unlink a catalog from a WhatsApp number](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_wh_331381) | `DELETE /apis/v1/social/messaging/whatsapp/catalogs` |
+| [List the catalogs linked to a WhatsApp number](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_331381) | `GET /apis/v1/social/messaging/whatsapp/catalogs` |
+| [Link a catalog to a WhatsApp number](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_331381) | `POST /apis/v1/social/messaging/whatsapp/catalogs` |
+| [Get a number's commerce settings](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_ba5c63) | `GET /apis/v1/social/messaging/whatsapp/commerce-settings` |
+| [Update a number's commerce settings](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_whats_ba5c63) | `PUT /apis/v1/social/messaging/whatsapp/commerce-settings` |
+| [List conversion events](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_cea3ba) | `GET /apis/v1/social/messaging/whatsapp/conversions` |
+| [Send WhatsApp conversion event](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_cea3ba) | `POST /apis/v1/social/messaging/whatsapp/conversions` |
+| [Get CTWA conversions dataset](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_whats_e0fed9) | `GET /apis/v1/social/messaging/whatsapp/dataset` |
+| [Provision CTWA dataset](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_what_e0fed9) | `POST /apis/v1/social/messaging/whatsapp/dataset` |
+
+  </Accordion>
+  <Accordion title="Business agent (54)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get agent setup status](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_43c096) | `GET /apis/v1/social/messaging/business-agent` |
+| [List allowlisted consumers](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_36875c) | `GET /apis/v1/social/messaging/business-agent/allowlist` |
+| [Allowlist a consumer](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_36875c) | `POST /apis/v1/social/messaging/business-agent/allowlist` |
+| [Remove an allowlisted consumer](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_0ffa5c) | `DELETE /apis/v1/social/messaging/business-agent/allowlist/{entryId}` |
+| [Get usage budgets](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_f3c30c) | `GET /apis/v1/social/messaging/business-agent/budget` |
+| [Replace usage budgets](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_f3c30c) | `PUT /apis/v1/social/messaging/business-agent/budget` |
+| [Reset business information](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_8e111b) | `DELETE /apis/v1/social/messaging/business-agent/business-information` |
+| [Get business information](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_8e111b) | `GET /apis/v1/social/messaging/business-agent/business-information` |
+| [Replace business information](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_8e111b) | `PUT /apis/v1/social/messaging/business-agent/business-information` |
+| [List connectors](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_9506ec) | `GET /apis/v1/social/messaging/business-agent/connectors` |
+| [Create a connector](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_9506ec) | `POST /apis/v1/social/messaging/business-agent/connectors` |
+| [Delete a connector](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_941666) | `DELETE /apis/v1/social/messaging/business-agent/connectors/{connectorId}` |
+| [Get a connector](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_941666) | `GET /apis/v1/social/messaging/business-agent/connectors/{connectorId}` |
+| [Update a connector](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_941666) | `PUT /apis/v1/social/messaging/business-agent/connectors/{connectorId}` |
+| [Set connector credentials](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_0c65a5) | `POST /apis/v1/social/messaging/business-agent/connectors/{connectorId}/credentials` |
+| [Get connector failure logs](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_908504) | `GET /apis/v1/social/messaging/business-agent/connectors/{connectorId}/logs` |
+| [Refresh MCP connector tools](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_f01be6) | `POST /apis/v1/social/messaging/business-agent/connectors/{connectorId}/refresh-tools` |
+| [List connector tools](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_15034a) | `GET /apis/v1/social/messaging/business-agent/connectors/{connectorId}/tools` |
+| [Create a connector tool](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_15034a) | `POST /apis/v1/social/messaging/business-agent/connectors/{connectorId}/tools` |
+| [Delete a connector tool](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_9f9ecd) | `DELETE /apis/v1/social/messaging/business-agent/connectors/{connectorId}/tools/{toolId}` |
+| [Get a connector tool](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_9f9ecd) | `GET /apis/v1/social/messaging/business-agent/connectors/{connectorId}/tools/{toolId}` |
+| [Update a connector tool](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_9f9ecd) | `PUT /apis/v1/social/messaging/business-agent/connectors/{connectorId}/tools/{toolId}` |
+| [Run a connector tool once](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_dabda9) | `POST /apis/v1/social/messaging/business-agent/connectors/{connectorId}/tools/{toolId}/run` |
+| [Read evaluation data](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_958669) | `GET /apis/v1/social/messaging/business-agent/evals` |
+| [Start an evaluation run](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_958669) | `POST /apis/v1/social/messaging/business-agent/evals` |
+| [Get a business event status](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_5965f7) | `GET /apis/v1/social/messaging/business-agent/events/{eventId}` |
+| [List FAQs](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_7200e1) | `GET /apis/v1/social/messaging/business-agent/faqs` |
+| [Create a FAQ](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_7200e1) | `POST /apis/v1/social/messaging/business-agent/faqs` |
+| [Delete a FAQ](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_6585bb) | `DELETE /apis/v1/social/messaging/business-agent/faqs/{faqId}` |
+| [Get a FAQ](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_6585bb) | `GET /apis/v1/social/messaging/business-agent/faqs/{faqId}` |
+| [Update a FAQ](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_6585bb) | `PUT /apis/v1/social/messaging/business-agent/faqs/{faqId}` |
+| [List knowledge files](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_77f6a4) | `GET /apis/v1/social/messaging/business-agent/files` |
+| [Upload a knowledge file](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_77f6a4) | `POST /apis/v1/social/messaging/business-agent/files` |
+| [Delete a knowledge file](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_442b0f) | `DELETE /apis/v1/social/messaging/business-agent/files/{fileId}` |
+| [Get a knowledge file](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_442b0f) | `GET /apis/v1/social/messaging/business-agent/files/{fileId}` |
+| [Create the agent](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_fb8332) | `POST /apis/v1/social/messaging/business-agent/onboard` |
+| [List agent settings](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_3272ae) | `GET /apis/v1/social/messaging/business-agent/settings` |
+| [Update agent settings](/api-reference/aisa-messaging/patch_aisa_messaging_apis_v1_social_messaging_bus_3272ae) | `PATCH /apis/v1/social/messaging/business-agent/settings` |
+| [List skills](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_15f093) | `GET /apis/v1/social/messaging/business-agent/skills` |
+| [Create a skill](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_15f093) | `POST /apis/v1/social/messaging/business-agent/skills` |
+| [Delete a skill](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_6af84b) | `DELETE /apis/v1/social/messaging/business-agent/skills/{skillId}` |
+| [Get a skill](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_6af84b) | `GET /apis/v1/social/messaging/business-agent/skills/{skillId}` |
+| [Update a skill](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_6af84b) | `PUT /apis/v1/social/messaging/business-agent/skills/{skillId}` |
+| [Send a test message](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_d51c10) | `POST /apis/v1/social/messaging/business-agent/test-messages` |
+| [List UI skills](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_0a61a7) | `GET /apis/v1/social/messaging/business-agent/ui-skills` |
+| [Create a UI skill](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_0a61a7) | `POST /apis/v1/social/messaging/business-agent/ui-skills` |
+| [Delete a UI skill](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_71364c) | `DELETE /apis/v1/social/messaging/business-agent/ui-skills/{uiSkillId}` |
+| [Get a UI skill](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_71364c) | `GET /apis/v1/social/messaging/business-agent/ui-skills/{uiSkillId}` |
+| [Update a UI skill](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_71364c) | `PUT /apis/v1/social/messaging/business-agent/ui-skills/{uiSkillId}` |
+| [List crawled websites](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_48075b) | `GET /apis/v1/social/messaging/business-agent/websites` |
+| [Add a website to crawl](/api-reference/aisa-messaging/post_aisa_messaging_apis_v1_social_messaging_busi_48075b) | `POST /apis/v1/social/messaging/business-agent/websites` |
+| [Remove a crawled website](/api-reference/aisa-messaging/delete_aisa_messaging_apis_v1_social_messaging_bu_b3bf72) | `DELETE /apis/v1/social/messaging/business-agent/websites/{websiteId}` |
+| [Get a crawled website](/api-reference/aisa-messaging/get_aisa_messaging_apis_v1_social_messaging_busin_b3bf72) | `GET /apis/v1/social/messaging/business-agent/websites/{websiteId}` |
+| [Update a crawled website](/api-reference/aisa-messaging/put_aisa_messaging_apis_v1_social_messaging_busin_b3bf72) | `PUT /apis/v1/social/messaging/business-agent/websites/{websiteId}` |
+
+  </Accordion>
+</AccordionGroup>
+{/* endpoint-list:end */}

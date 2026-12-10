@@ -1,8 +1,29 @@
 ---
 title: "Tasks"
+sidebarTitle: "Overview"
 ---
 
 Each Task has one input contract and a normalized result. The API chooses sources using the task's strategy. Availability and fields depend on the selected input; a backup source is not guaranteed.
+
+## How to call a Task
+
+Every Task is called the same way:
+
+1. Pick a Task from the list below and open its page. The request panel shows its `input` fields and the server URL. Set `AISA_API_BASE` to that URL.
+2. Send `POST /v1/tasks/{task_id}` with the input inside `{"input": {...}}`. Add an `Idempotency-Key`. To retry, reuse the same key and body.
+3. Read `status`. `found` and `partial` return data in `result`, and `meta.missing_fields` names each field that no source returned, with a reason. `not_found` is a normal empty result, not an error.
+
+For example, this request calls `company.enrich`: Stripe by its domain.
+
+```bash
+curl -X POST "${AISA_API_BASE}/v1/tasks/company.enrich" \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: my-first-task-001" \
+  -d '{"input": {"company_domain": "stripe.com"}}'
+```
+
+To see the price first, send the same request with `X-AISA-Cost-Mode: quote`. AIsa returns a quote and runs nothing. `X-AISA-Max-Price-USD` caps the price of a run. A few Tasks run as jobs; their page shows how to submit one and poll it. When a Task and an AIsa API do the same job, use the Task. See [Why Tasks come first](/resources/data-apis#why-tasks-come-first).
 
 ## Available tasks
 

@@ -1,8 +1,29 @@
 ---
 title: "任务"
+sidebarTitle: "概览"
 ---
 
 每个任务使用统一的输入契约和结果结构。API 按任务策略选择数据源；可用能力和字段取决于具体输入，不保证每组条件都有备用来源。
+
+## 如何调用任务
+
+所有任务的调用方式都一样：
+
+1. 在下方列表中选一个任务，打开它的页面。请求面板列出 `input` 字段和服务器 URL。把 `AISA_API_BASE` 设为这个 URL。
+2. 发送 `POST /v1/tasks/{task_id}`，把输入放在 `{"input": {...}}` 里，并带上 `Idempotency-Key`。重试时复用同一个 key 和请求体。
+3. 查看 `status`。`found` 和 `partial` 的数据在 `result` 里，`meta.missing_fields` 列出没有数据源返回的字段及原因。`not_found` 是正常查空，不是错误。
+
+例如，下面的请求调用 `company.enrich`：用域名查询 Stripe。
+
+```bash
+curl -X POST "${AISA_API_BASE}/v1/tasks/company.enrich" \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: my-first-task-001" \
+  -d '{"input": {"company_domain": "stripe.com"}}'
+```
+
+想先看价格，就在同一个请求上加 `X-AISA-Cost-Mode: quote`：AIsa 只返回报价，不执行。`X-AISA-Max-Price-USD` 设置单次执行的价格上限。少数任务以异步作业运行，页面上写明如何提交和轮询。任务和 AIsa API 能做同一件事时，用任务。详见[为什么先用任务](/zh/resources/data-apis#为什么先用任务)。
 
 ## 可用任务
 

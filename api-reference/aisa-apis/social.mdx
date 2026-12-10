@@ -1,0 +1,493 @@
+---
+title: "AIsa Social"
+sidebarTitle: "Overview"
+description: "Publish and schedule posts, answer comments and reviews, and read analytics on the social accounts your users connect, with one request shape for every platform."
+---
+
+AIsa Social acts on social accounts that your users connect: TikTok, Instagram, X, YouTube, Facebook, LinkedIn, Pinterest, Threads, Bluesky, Google Business Profile and more. One post body publishes to several platforms at once, one inbox call lists comments across them, and one analytics call reads their results. AIsa hosts the sign-in for each platform, so your app never stores platform passwords or tokens.
+
+Use it when you act **in** an account: publish, schedule, reply, moderate or read the account's own analytics. To read public profiles and posts without a connected account, use a [Task](/tasks/overview) first. For direct messages on WhatsApp, Gmail or Outlook, use [AIsa Messaging](/api-reference/aisa-apis/messaging).
+
+## How the objects fit together
+
+| Object | ID | What it is |
+| --- | --- | --- |
+| Profile | `prf_…` | A container for connected accounts, such as one brand or one of your customers. You get a default profile. |
+| Connected account | `acc_…` | One platform account in a profile, such as one Instagram business account. A profile can hold several accounts of one platform. |
+| Connect session | | One run of the hosted sign-in. Its `authUrl` is valid for 30 minutes. |
+| Post | | One post to one or more accounts: a draft, scheduled, or published now. |
+| Media | `med_…` | A file you uploaded for a post. It stays private until a post that uses it is scheduled or published. |
+| Webhook endpoint | | Your HTTPS URL that receives post and account events. |
+
+## What each part does
+
+| Part | Use it to |
+| --- | --- |
+| **Accounts** | Create profiles, connect and reconnect accounts, check their health, group them, and read public accounts and posts. |
+| **Posts & scheduling** | Upload media, validate a post, create drafts, schedule or publish, edit and delete, and set recurring time slots. |
+| **Inbox** | List and answer comments, mentions and reviews; hide, pin, like and moderate comments. |
+| **Analytics** | Read post and account metrics, daily totals, best times to post and follower stats. |
+| **Contacts & calendar** | Keep contacts with custom fields, and read or create calendar events on connected calendars. |
+| **Files** | Store files in a drive, organize them in folders and get share links. |
+| **Webhooks** | Register endpoints for post and account events, and send a test event. |
+| **Platform groups** (X, TikTok, Instagram, …) | Use features only one platform has, such as TikTok creator info or YouTube playlists. |
+
+## Workflow
+
+<Steps>
+  <Step title="Connect an account">
+    [Start connecting an account](/api-reference/aisa-social/get_aisa_social_apis_v1_social_connect_platform) returns an `authUrl`. Open it in a browser and sign in on the platform. Pass `redirectUrl` (an HTTPS URL on your allowlist) to send the browser back to your app, and `profileId` to choose the profile.
+  </Step>
+  <Step title="Wait for the connection">
+    Poll [the connect session](/api-reference/aisa-social/get_aisa_social_apis_v1_social_connect_sessions_s_a359aa), or wait for the `connect_session.completed` event. Then [List connected accounts](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts) to get the `acc_…` ID.
+  </Step>
+  <Step title="Prepare media (optional)">
+    [Create a media upload URL](/api-reference/aisa-social/post_aisa_social_apis_v1_social_media_presign), upload the file to `uploadUrl`, and put the `mediaId` in the post's `mediaItems`. Or set a public `url` for the file instead.
+  </Step>
+  <Step title="Publish or schedule">
+    [Create a post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts) with `content` and one `platforms` entry per account. `publishNow: true` answers `202` at once and publishes in the background. `scheduledFor` with `timezone` schedules the post. `isDraft: true` keeps it as a draft.
+  </Step>
+  <Step title="Follow the result">
+    Register a webhook with [Create a webhook endpoint](/api-reference/aisa-social/post_aisa_social_apis_v1_social_webhooks_settings) for `post.published`, `post.partial` and `post.failed`, or read [the post](/api-reference/aisa-social/get_aisa_social_apis_v1_social_posts_postid) until its status leaves `publishing`.
+  </Step>
+  <Step title="Engage and measure">
+    Answer comments in the inbox, such as [Reply to comment](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_comments_postid), and read results with [Get post analytics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics).
+  </Step>
+</Steps>
+
+## Quick start
+
+Connect a LinkedIn account and publish one text post.
+
+```bash
+export AISA_API_KEY=YOUR_AISA_API_KEY
+
+# 1. Start the hosted sign-in, then open authUrl in a browser
+curl "https://api.aisa.one/apis/v1/social/connect/linkedin" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 2. Find the new account ID (acc_...)
+curl "https://api.aisa.one/apis/v1/social/accounts?platform=linkedin" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 3. Publish now
+curl -X POST "https://api.aisa.one/apis/v1/social/posts" \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Idempotency-Key: spring-launch-001" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "content": "Our spring collection is live.",
+    "platforms": [{"platform": "linkedin", "accountId": "acc_..."}],
+    "publishNow": true
+  }'
+```
+
+## Good to know
+
+- **Partial results.** A post to several platforms can end as `partial`. The `post.platform.published` and `post.platform.failed` events report each platform, so retry only the ones that failed.
+- **Idempotency.** Send an `Idempotency-Key` with each new post. A repeat with the same key within 24 hours returns the first result.
+- **Account health.** Connections can stop working when a user revokes access or a platform changes its rules. Subscribe to the `account.*` events, check [Check account health](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_health), and reconnect with `reconnectAccountId`: the account keeps its ID and history.
+- **Platform rules.** Some platforms need extra fields, such as TikTok privacy settings. [Validate a post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_tools_validate_post) checks a post before you publish it.
+- More on profiles, connections and webhook events: [Unified APIs](/resources/unified-apis).
+
+## All endpoints
+
+{/* endpoint-list:start (generated by scripts/regroup_api_reference.py from docs.json; do not edit) */}
+<AccordionGroup>
+  <Accordion title="Accounts (41)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List groups](/api-reference/aisa-social/get_aisa_social_apis_v1_social_account_groups) | `GET /apis/v1/social/account-groups` |
+| [Create group](/api-reference/aisa-social/post_aisa_social_apis_v1_social_account_groups) | `POST /apis/v1/social/account-groups` |
+| [Delete group](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_account_groups_groupid) | `DELETE /apis/v1/social/account-groups/{groupId}` |
+| [Update group](/api-reference/aisa-social/put_aisa_social_apis_v1_social_account_groups_groupid) | `PUT /apis/v1/social/account-groups/{groupId}` |
+| [List connected accounts](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts) | `GET /apis/v1/social/accounts` |
+| [Get follower stats](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_follower_stats) | `GET /apis/v1/social/accounts/follower-stats` |
+| [Check account health](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_health) | `GET /apis/v1/social/accounts/health` |
+| [Disconnect an account](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accountid) | `DELETE /apis/v1/social/accounts/{accountId}` |
+| [Update account](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid) | `PUT /apis/v1/social/accounts/{accountId}` |
+| [List blogs](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_blogs) | `GET /apis/v1/social/accounts/{accountId}/blogs` |
+| [Create a blog](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accountid_blogs) | `POST /apis/v1/social/accounts/{accountId}/blogs` |
+| [Delete a blog](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accoun_710a82) | `DELETE /apis/v1/social/accounts/{accountId}/blogs/{blogId}` |
+| [Get a blog](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_710a82) | `GET /apis/v1/social/accounts/{accountId}/blogs/{blogId}` |
+| [Update a blog](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_710a82) | `PATCH /apis/v1/social/accounts/{accountId}/blogs/{blogId}` |
+| [List blog articles](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_9e8439) | `GET /apis/v1/social/accounts/{accountId}/blogs/{blogId}/articles` |
+| [Create a blog article](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_9e8439) | `POST /apis/v1/social/accounts/{accountId}/blogs/{blogId}/articles` |
+| [Delete a blog article](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accoun_1bfa6c) | `DELETE /apis/v1/social/accounts/{accountId}/blogs/{blogId}/articles/{articleId}` |
+| [Get a blog article](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_1bfa6c) | `GET /apis/v1/social/accounts/{accountId}/blogs/{blogId}/articles/{articleId}` |
+| [Update a blog article](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_1bfa6c) | `PATCH /apis/v1/social/accounts/{accountId}/blogs/{blogId}/articles/{articleId}` |
+| [Revoke a partner business from the Page](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accoun_31b011) | `DELETE /apis/v1/social/accounts/{accountId}/business-partners` |
+| [List partner businesses of the Page](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_31b011) | `GET /apis/v1/social/accounts/{accountId}/business-partners` |
+| [Share the Page with a partner business](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_31b011) | `POST /apis/v1/social/accounts/{accountId}/business-partners` |
+| [Check whether an Instagram user follows the account](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_8a8acc) | `GET /apis/v1/social/accounts/{accountId}/follow-status/{userId}` |
+| [Check account health](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_health) | `GET /apis/v1/social/accounts/{accountId}/health` |
+| [Get HubSpot account settings](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_764712) | `GET /apis/v1/social/accounts/{accountId}/hubspot-settings` |
+| [Update HubSpot account settings](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_764712) | `PATCH /apis/v1/social/accounts/{accountId}/hubspot-settings` |
+| [List posts published on the platform](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_posts) | `GET /apis/v1/social/accounts/{accountId}/posts` |
+| [List Slack workspace members](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_e4f002) | `GET /apis/v1/social/accounts/{accountId}/slack-members` |
+| [Get Slack account settings](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_33e3eb) | `GET /apis/v1/social/accounts/{accountId}/slack-settings` |
+| [Update Slack account settings](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_33e3eb) | `PATCH /apis/v1/social/accounts/{accountId}/slack-settings` |
+| [Read a Facebook Page's webhook subscription](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_0edb79) | `GET /apis/v1/social/accounts/{accountId}/webhook-subscription` |
+| [Re-subscribe a Facebook Page to AIsa's webhooks](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_0edb79) | `POST /apis/v1/social/accounts/{accountId}/webhook-subscription` |
+| [Get a Microsoft admin-consent link](/api-reference/aisa-social/get_aisa_social_apis_v1_social_connect_microsoft__812d81) | `GET /apis/v1/social/connect/microsoft/admin-consent` |
+| [Get a connect session](/api-reference/aisa-social/get_aisa_social_apis_v1_social_connect_sessions_s_a359aa) | `GET /apis/v1/social/connect/sessions/{sessionId}` |
+| [Start connecting an account](/api-reference/aisa-social/get_aisa_social_apis_v1_social_connect_platform) | `GET /apis/v1/social/connect/{platform}` |
+| [Connect an account with credentials](/api-reference/aisa-social/post_aisa_social_apis_v1_social_connect_platform__55a0d6) | `POST /apis/v1/social/connect/{platform}/credentials` |
+| [List profiles](/api-reference/aisa-social/get_aisa_social_apis_v1_social_profiles) | `GET /apis/v1/social/profiles` |
+| [Create a profile](/api-reference/aisa-social/post_aisa_social_apis_v1_social_profiles) | `POST /apis/v1/social/profiles` |
+| [Delete a profile](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_profiles_profileid) | `DELETE /apis/v1/social/profiles/{profileId}` |
+| [Get a profile](/api-reference/aisa-social/get_aisa_social_apis_v1_social_profiles_profileid) | `GET /apis/v1/social/profiles/{profileId}` |
+| [Update a profile](/api-reference/aisa-social/put_aisa_social_apis_v1_social_profiles_profileid) | `PUT /apis/v1/social/profiles/{profileId}` |
+
+  </Accordion>
+  <Accordion title="Posts & scheduling (24)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Create a media upload URL](/api-reference/aisa-social/post_aisa_social_apis_v1_social_media_presign) | `POST /apis/v1/social/media/presign` |
+| [List posts](/api-reference/aisa-social/get_aisa_social_apis_v1_social_posts) | `GET /apis/v1/social/posts` |
+| [Create a post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts) | `POST /apis/v1/social/posts` |
+| [Sync an external post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_sync_external) | `POST /apis/v1/social/posts/sync-external` |
+| [Delete a post](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_posts_postid) | `DELETE /apis/v1/social/posts/{postId}` |
+| [Get a post](/api-reference/aisa-social/get_aisa_social_apis_v1_social_posts_postid) | `GET /apis/v1/social/posts/{postId}` |
+| [Update a post](/api-reference/aisa-social/put_aisa_social_apis_v1_social_posts_postid) | `PUT /apis/v1/social/posts/{postId}` |
+| [Get a post's authenticity score](/api-reference/aisa-social/get_aisa_social_apis_v1_social_posts_postid_authenticity) | `GET /apis/v1/social/posts/{postId}/authenticity` |
+| [Edit published post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_postid_edit) | `POST /apis/v1/social/posts/{postId}/edit` |
+| [Pin post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_postid_pin) | `POST /apis/v1/social/posts/{postId}/pin` |
+| [Retry failed platforms](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_postid_retry) | `POST /apis/v1/social/posts/{postId}/retry` |
+| [Unpin post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_postid_unpin) | `POST /apis/v1/social/posts/{postId}/unpin` |
+| [Unpublish post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_postid_unpublish) | `POST /apis/v1/social/posts/{postId}/unpublish` |
+| [Update post metadata](/api-reference/aisa-social/post_aisa_social_apis_v1_social_posts_postid_upda_cf80eb) | `POST /apis/v1/social/posts/{postId}/update-metadata` |
+| [Get next available slot](/api-reference/aisa-social/get_aisa_social_apis_v1_social_queue_next_slot) | `GET /apis/v1/social/queue/next-slot` |
+| [Preview upcoming slots](/api-reference/aisa-social/get_aisa_social_apis_v1_social_queue_preview) | `GET /apis/v1/social/queue/preview` |
+| [Delete schedule](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_queue_slots) | `DELETE /apis/v1/social/queue/slots` |
+| [List schedules](/api-reference/aisa-social/get_aisa_social_apis_v1_social_queue_slots) | `GET /apis/v1/social/queue/slots` |
+| [Create schedule](/api-reference/aisa-social/post_aisa_social_apis_v1_social_queue_slots) | `POST /apis/v1/social/queue/slots` |
+| [Update schedule](/api-reference/aisa-social/put_aisa_social_apis_v1_social_queue_slots) | `PUT /apis/v1/social/queue/slots` |
+| [Validate media for platforms](/api-reference/aisa-social/post_aisa_social_apis_v1_social_tools_validate_media) | `POST /apis/v1/social/tools/validate/media` |
+| [Validate a post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_tools_validate_post) | `POST /apis/v1/social/tools/validate/post` |
+| [Validate character count](/api-reference/aisa-social/post_aisa_social_apis_v1_social_tools_validate_po_783463) | `POST /apis/v1/social/tools/validate/post-length` |
+| [Check subreddit existence](/api-reference/aisa-social/get_aisa_social_apis_v1_social_tools_validate_subreddit) | `GET /apis/v1/social/tools/validate/subreddit` |
+
+  </Accordion>
+  <Accordion title="Inbox (40)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Delete comment](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_comments_postid) | `DELETE /apis/v1/social/inbox/comments/{postId}` |
+| [Get post comments](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_comments_postid) | `GET /apis/v1/social/inbox/comments/{postId}` |
+| [Reply to comment](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_comments_postid) | `POST /apis/v1/social/inbox/comments/{postId}` |
+| [Edit comment](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_inbox_comments_p_24f1a4) | `PATCH /apis/v1/social/inbox/comments/{postId}/{commentId}` |
+| [Unhide comment](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_comments__88b782) | `DELETE /apis/v1/social/inbox/comments/{postId}/{commentId}/hide` |
+| [Hide comment](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_comments_po_88b782) | `POST /apis/v1/social/inbox/comments/{postId}/{commentId}/hide` |
+| [Unlike comment](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_comments__730d0d) | `DELETE /apis/v1/social/inbox/comments/{postId}/{commentId}/like` |
+| [Like comment](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_comments_po_730d0d) | `POST /apis/v1/social/inbox/comments/{postId}/{commentId}/like` |
+| [Set comment moderation status](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_comments_po_671930) | `POST /apis/v1/social/inbox/comments/{postId}/{commentId}/moderation` |
+| [Unpin comment](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_comments__610ba9) | `DELETE /apis/v1/social/inbox/comments/{postId}/{commentId}/pin` |
+| [Pin comment](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_comments_po_610ba9) | `POST /apis/v1/social/inbox/comments/{postId}/{commentId}/pin` |
+| [List conversations](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_conversations) | `GET /apis/v1/social/inbox/conversations` |
+| [Search conversations](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_conversation_a94af9) | `GET /apis/v1/social/inbox/conversations/search` |
+| [Delete conversation](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_conversat_d09eb3) | `DELETE /apis/v1/social/inbox/conversations/{conversationId}` |
+| [Get conversation](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_conversation_d09eb3) | `GET /apis/v1/social/inbox/conversations/{conversationId}` |
+| [Update conversation status](/api-reference/aisa-social/put_aisa_social_apis_v1_social_inbox_conversation_d09eb3) | `PUT /apis/v1/social/inbox/conversations/{conversationId}` |
+| [Accept a message request](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_conversatio_c57669) | `POST /apis/v1/social/inbox/conversations/{conversationId}/accept` |
+| [List the labels on a conversation](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_conversation_9b2d37) | `GET /apis/v1/social/inbox/conversations/{conversationId}/labels` |
+| [Add a label to a conversation](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_conversatio_9b2d37) | `POST /apis/v1/social/inbox/conversations/{conversationId}/labels` |
+| [Remove a label from a conversation](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_conversat_932ebe) | `DELETE /apis/v1/social/inbox/conversations/{conversationId}/labels/{labelId}` |
+| [List messages](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_conversation_3ceefe) | `GET /apis/v1/social/inbox/conversations/{conversationId}/messages` |
+| [Delete message](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_conversat_b6ffc4) | `DELETE /apis/v1/social/inbox/conversations/{conversationId}/messages/{messageId}` |
+| [Edit message](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_inbox_conversati_b6ffc4) | `PATCH /apis/v1/social/inbox/conversations/{conversationId}/messages/{messageId}` |
+| [Resolve message attachment](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_conversation_54bd26) | `GET /apis/v1/social/inbox/conversations/{conversationId}/messages/{messageId}/attachments/{index}` |
+| [Remove reaction](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_conversat_565940) | `DELETE /apis/v1/social/inbox/conversations/{conversationId}/messages/{messageId}/reactions` |
+| [Add reaction](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_conversatio_565940) | `POST /apis/v1/social/inbox/conversations/{conversationId}/messages/{messageId}/reactions` |
+| [Mark a conversation as read](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_conversatio_2a39d2) | `POST /apis/v1/social/inbox/conversations/{conversationId}/read` |
+| [Change who answers a conversation (handover)](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_conversatio_e875e9) | `POST /apis/v1/social/inbox/conversations/{conversationId}/thread-control` |
+| [Send typing indicator](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_conversatio_bc3d1f) | `POST /apis/v1/social/inbox/conversations/{conversationId}/typing` |
+| [List the Page's conversation labels](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_labels) | `GET /apis/v1/social/inbox/labels` |
+| [Create a conversation label](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_labels) | `POST /apis/v1/social/inbox/labels` |
+| [Delete a conversation label](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_labels_labelid) | `DELETE /apis/v1/social/inbox/labels/{labelId}` |
+| [Reply to a mention](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_mentions_reply) | `POST /apis/v1/social/inbox/mentions/reply` |
+| [Unlike post](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_posts_pos_be077a) | `DELETE /apis/v1/social/inbox/posts/{postId}/like` |
+| [Like post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_posts_postid_like) | `POST /apis/v1/social/inbox/posts/{postId}/like` |
+| [Delete review reply](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_inbox_reviews_r_d03901) | `DELETE /apis/v1/social/inbox/reviews/{reviewId}/reply` |
+| [Reply to review](/api-reference/aisa-social/post_aisa_social_apis_v1_social_inbox_reviews_rev_d03901) | `POST /apis/v1/social/inbox/reviews/{reviewId}/reply` |
+| [List commented posts](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_comments) | `GET /apis/v1/social/inbox/comments` |
+| [List mentions](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_mentions) | `GET /apis/v1/social/inbox/mentions` |
+| [List reviews](/api-reference/aisa-social/get_aisa_social_apis_v1_social_inbox_reviews) | `GET /apis/v1/social/inbox/reviews` |
+
+  </Accordion>
+  <Accordion title="Analytics (22)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get post analytics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics) | `GET /apis/v1/social/analytics` |
+| [List authenticity scores](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_authenticity) | `GET /apis/v1/social/analytics/authenticity` |
+| [List conversation analytics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_co_b8cc2c) | `GET /apis/v1/social/analytics/inbox/conversations` |
+| [Get conversation analytics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_co_f87ada) | `GET /apis/v1/social/analytics/inbox/conversations/{conversationId}` |
+| [Get day × hour heatmap](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_heatmap) | `GET /apis/v1/social/analytics/inbox/heatmap` |
+| [Get inbox response-time stats](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_re_03ccc1) | `GET /apis/v1/social/analytics/inbox/response-time` |
+| [Get inbox source breakdown](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_so_642674) | `GET /apis/v1/social/analytics/inbox/source-breakdown` |
+| [Get top accounts by inbox volume](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_to_7fe59f) | `GET /apis/v1/social/analytics/inbox/top-accounts` |
+| [Get inbox messaging volume](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_inbox_volume) | `GET /apis/v1/social/analytics/inbox/volume` |
+| [Get post analytics timeline](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_post_timeline) | `GET /apis/v1/social/analytics/post-timeline` |
+| [Get post samples](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_samples) | `GET /apis/v1/social/analytics/samples` |
+| [List tracking windows](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_tracking) | `GET /apis/v1/social/analytics/tracking` |
+| [Open a tracking window](/api-reference/aisa-social/post_aisa_social_apis_v1_social_analytics_tracking) | `POST /apis/v1/social/analytics/tracking` |
+| [Cancel a tracking window](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_analytics_track_766ec8) | `DELETE /apis/v1/social/analytics/tracking/{windowId}` |
+| [Get a tracking window](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_tracking_766ec8) | `GET /apis/v1/social/analytics/tracking/{windowId}` |
+| [Get best times to post](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_best_time) | `GET /apis/v1/social/analytics/best-time` |
+| [Get content performance decay](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_content_decay) | `GET /apis/v1/social/analytics/content-decay` |
+| [Get daily aggregated metrics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_daily_metrics) | `GET /apis/v1/social/analytics/daily-metrics` |
+| [Get an analytics dashboard](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_dashboard) | `GET /apis/v1/social/analytics/dashboard` |
+| [Analytics changed since a cursor](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_delta) | `GET /apis/v1/social/analytics/delta` |
+| [Get frequency vs engagement](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_posting__c7be20) | `GET /apis/v1/social/analytics/posting-frequency` |
+| [Get post analytics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_posts) | `GET /apis/v1/social/analytics/posts` |
+
+  </Accordion>
+  <Accordion title="Contacts & calendar (22)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Find meeting slots across accounts](/api-reference/aisa-social/post_aisa_social_apis_v1_social_calendar_availability) | `POST /apis/v1/social/calendar/availability` |
+| [List calendars](/api-reference/aisa-social/get_aisa_social_apis_v1_social_calendar_calendars) | `GET /apis/v1/social/calendar/calendars` |
+| [List events in a window](/api-reference/aisa-social/get_aisa_social_apis_v1_social_calendar_events) | `GET /apis/v1/social/calendar/events` |
+| [Create an event](/api-reference/aisa-social/post_aisa_social_apis_v1_social_calendar_events) | `POST /apis/v1/social/calendar/events` |
+| [Delete an event](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_calendar_events_9409b5) | `DELETE /apis/v1/social/calendar/events/{eventId}` |
+| [Get an event](/api-reference/aisa-social/get_aisa_social_apis_v1_social_calendar_events_eventid) | `GET /apis/v1/social/calendar/events/{eventId}` |
+| [Update an event](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_calendar_events_eventid) | `PATCH /apis/v1/social/calendar/events/{eventId}` |
+| [Respond to an invitation](/api-reference/aisa-social/post_aisa_social_apis_v1_social_calendar_events_e_5f31af) | `POST /apis/v1/social/calendar/events/{eventId}/rsvp` |
+| [Busy blocks for one or more accounts](/api-reference/aisa-social/post_aisa_social_apis_v1_social_calendar_free_busy) | `POST /apis/v1/social/calendar/free-busy` |
+| [List contacts](/api-reference/aisa-social/get_aisa_social_apis_v1_social_contacts) | `GET /apis/v1/social/contacts` |
+| [Create contact](/api-reference/aisa-social/post_aisa_social_apis_v1_social_contacts) | `POST /apis/v1/social/contacts` |
+| [Bulk create contacts](/api-reference/aisa-social/post_aisa_social_apis_v1_social_contacts_bulk) | `POST /apis/v1/social/contacts/bulk` |
+| [Delete contact](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_contacts_contactid) | `DELETE /apis/v1/social/contacts/{contactId}` |
+| [Get contact](/api-reference/aisa-social/get_aisa_social_apis_v1_social_contacts_contactid) | `GET /apis/v1/social/contacts/{contactId}` |
+| [Update contact](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_contacts_contactid) | `PATCH /apis/v1/social/contacts/{contactId}` |
+| [List channels for a contact](/api-reference/aisa-social/get_aisa_social_apis_v1_social_contacts_contactid_b95a4c) | `GET /apis/v1/social/contacts/{contactId}/channels` |
+| [Clear custom field value](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_contacts_contac_615528) | `DELETE /apis/v1/social/contacts/{contactId}/fields/{slug}` |
+| [Set custom field value](/api-reference/aisa-social/put_aisa_social_apis_v1_social_contacts_contactid_615528) | `PUT /apis/v1/social/contacts/{contactId}/fields/{slug}` |
+| [List custom field definitions](/api-reference/aisa-social/get_aisa_social_apis_v1_social_custom_fields) | `GET /apis/v1/social/custom-fields` |
+| [Create custom field](/api-reference/aisa-social/post_aisa_social_apis_v1_social_custom_fields) | `POST /apis/v1/social/custom-fields` |
+| [Delete custom field](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_custom_fields_fieldid) | `DELETE /apis/v1/social/custom-fields/{fieldId}` |
+| [Update custom field](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_custom_fields_fieldid) | `PATCH /apis/v1/social/custom-fields/{fieldId}` |
+
+  </Accordion>
+  <Accordion title="Files (7)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List files in a folder or search the drive](/api-reference/aisa-social/get_aisa_social_apis_v1_social_files) | `GET /apis/v1/social/files` |
+| [Upload a file](/api-reference/aisa-social/post_aisa_social_apis_v1_social_files) | `POST /apis/v1/social/files` |
+| [Create a folder](/api-reference/aisa-social/post_aisa_social_apis_v1_social_files_folders) | `POST /apis/v1/social/files/folders` |
+| [Move a file to the trash](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_files_fileid) | `DELETE /apis/v1/social/files/{fileId}` |
+| [Get a file or folder](/api-reference/aisa-social/get_aisa_social_apis_v1_social_files_fileid) | `GET /apis/v1/social/files/{fileId}` |
+| [Rename or move a file](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_files_fileid) | `PATCH /apis/v1/social/files/{fileId}` |
+| [Get an anyone-with-the-link share link](/api-reference/aisa-social/get_aisa_social_apis_v1_social_files_fileid_share_link) | `GET /apis/v1/social/files/{fileId}/share-link` |
+
+  </Accordion>
+  <Accordion title="Webhooks (5)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Delete a webhook endpoint](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_webhooks_settings) | `DELETE /apis/v1/social/webhooks/settings` |
+| [List webhook endpoints](/api-reference/aisa-social/get_aisa_social_apis_v1_social_webhooks_settings) | `GET /apis/v1/social/webhooks/settings` |
+| [Create a webhook endpoint](/api-reference/aisa-social/post_aisa_social_apis_v1_social_webhooks_settings) | `POST /apis/v1/social/webhooks/settings` |
+| [Update a webhook endpoint](/api-reference/aisa-social/put_aisa_social_apis_v1_social_webhooks_settings) | `PUT /apis/v1/social/webhooks/settings` |
+| [Send a test event](/api-reference/aisa-social/post_aisa_social_apis_v1_social_webhooks_test) | `POST /apis/v1/social/webhooks/test` |
+
+  </Accordion>
+  <Accordion title="X (Twitter) (7)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Bookmark a tweet](/api-reference/aisa-social/post_aisa_social_apis_v1_social_twitter_bookmark) | `POST /apis/v1/social/twitter/bookmark` |
+| [Follow an X user](/api-reference/aisa-social/post_aisa_social_apis_v1_social_twitter_follow) | `POST /apis/v1/social/twitter/follow` |
+| [Unpublish an owned X post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_twitter_posts_pos_647b6e) | `POST /apis/v1/social/twitter/posts/{postId}/unpublish` |
+| [Retweet an X post](/api-reference/aisa-social/post_aisa_social_apis_v1_social_twitter_retweet) | `POST /apis/v1/social/twitter/retweet` |
+| [Look up a tweet](/api-reference/aisa-social/get_aisa_social_apis_v1_social_twitter_tweet) | `GET /apis/v1/social/twitter/tweet` |
+| [Unfollow an X user](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_twitter_unfollow) | `DELETE /apis/v1/social/twitter/unfollow` |
+| [Undo a retweet](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_twitter_unretweet) | `DELETE /apis/v1/social/twitter/unretweet` |
+
+  </Accordion>
+  <Accordion title="TikTok (4)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List trending commercial music](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_9867af) | `GET /apis/v1/social/accounts/{accountId}/tiktok/commercial-music` |
+| [Get TikTok creator info](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_a5c302) | `GET /apis/v1/social/accounts/{accountId}/tiktok/creator-info` |
+| [Search TikTok location tags](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_86a4b4) | `GET /apis/v1/social/accounts/{accountId}/tiktok/locations` |
+| [Get TikTok account-level insights](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_tiktok_a_d6b7cc) | `GET /apis/v1/social/analytics/tiktok/account-insights` |
+
+  </Accordion>
+  <Accordion title="Instagram (15)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Search Instagram audio](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_d96147) | `GET /apis/v1/social/accounts/{accountId}/instagram/audio` |
+| [Get Instagram audio metadata](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_e8190f) | `GET /apis/v1/social/accounts/{accountId}/instagram/audio/{audioId}` |
+| [Look up a public Instagram Business account](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_2b1a7f) | `GET /apis/v1/social/accounts/{accountId}/instagram/business-discovery` |
+| [List the live broadcasts of an Instagram account](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_d39605) | `GET /apis/v1/social/accounts/{accountId}/instagram/live-media` |
+| [List the collaborators of an Instagram post](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_3a824b) | `GET /apis/v1/social/accounts/{accountId}/instagram/media/{mediaId}/collaborators` |
+| [Get a comment that mentions an Instagram account](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_636880) | `GET /apis/v1/social/accounts/{accountId}/instagram/mentions/comments/{commentId}` |
+| [Get a post that mentions an Instagram account in its caption](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_5765da) | `GET /apis/v1/social/accounts/{accountId}/instagram/mentions/media/{mediaId}` |
+| [Get Instagram publishing limit](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_bbc84a) | `GET /apis/v1/social/accounts/{accountId}/instagram/publishing-limit` |
+| [List active Instagram stories](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_f867cc) | `GET /apis/v1/social/accounts/{accountId}/instagram/stories` |
+| [Get Instagram story insights](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_efb0e8) | `GET /apis/v1/social/accounts/{accountId}/instagram/stories/{storyId}/insights` |
+| [List the posts an Instagram account is tagged in](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_634b4a) | `GET /apis/v1/social/accounts/{accountId}/instagram/tags` |
+| [Get Instagram insights](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_instagra_5507da) | `GET /apis/v1/social/analytics/instagram/account-insights` |
+| [Get Instagram demographics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_instagra_9a7f5f) | `GET /apis/v1/social/analytics/instagram/demographics` |
+| [Get Instagram follower history](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_instagra_bbeb41) | `GET /apis/v1/social/analytics/instagram/follower-history` |
+| [Get Instagram online followers](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_instagra_9b06ed) | `GET /apis/v1/social/analytics/instagram/online-followers` |
+
+  </Accordion>
+  <Accordion title="YouTube (8)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get a YouTube video transcript](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_74e10b) | `GET /apis/v1/social/accounts/{accountId}/youtube-captions` |
+| [List YouTube playlists](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_0a9694) | `GET /apis/v1/social/accounts/{accountId}/youtube-playlists` |
+| [Create YouTube playlist](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_0a9694) | `POST /apis/v1/social/accounts/{accountId}/youtube-playlists` |
+| [Set default YouTube playlist](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_0a9694) | `PUT /apis/v1/social/accounts/{accountId}/youtube-playlists` |
+| [Get YouTube channel insights](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_youtube__b123b1) | `GET /apis/v1/social/analytics/youtube/channel-insights` |
+| [Get YouTube daily views](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_youtube__9c1330) | `GET /apis/v1/social/analytics/youtube/daily-views` |
+| [Get YouTube demographics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_youtube__2c7672) | `GET /apis/v1/social/analytics/youtube/demographics` |
+| [Get YouTube video retention curve](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_youtube__5a9837) | `GET /apis/v1/social/analytics/youtube/video-retention` |
+
+  </Accordion>
+  <Accordion title="LinkedIn (8)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Resolve LinkedIn mention](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_477d29) | `GET /apis/v1/social/accounts/{accountId}/linkedin-mentions` |
+| [Switch LinkedIn account type](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_c83c9e) | `PUT /apis/v1/social/accounts/{accountId}/linkedin-organization` |
+| [List LinkedIn orgs](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_ff7a11) | `GET /apis/v1/social/accounts/{accountId}/linkedin-organizations` |
+| [Get LinkedIn aggregate stats](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_ac2eba) | `GET /apis/v1/social/accounts/{accountId}/linkedin-aggregate-analytics` |
+| [Get LinkedIn post stats](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_8a5549) | `GET /apis/v1/social/accounts/{accountId}/linkedin-post-analytics` |
+| [Get LinkedIn post reactions](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_b907d7) | `GET /apis/v1/social/accounts/{accountId}/linkedin-post-reactions` |
+| [Get LinkedIn organization follower demographics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_linkedin_3de12b) | `GET /apis/v1/social/analytics/linkedin/demographics` |
+| [Get LinkedIn org analytics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_linkedin_5a3e98) | `GET /apis/v1/social/analytics/linkedin/org-aggregate-analytics` |
+
+  </Accordion>
+  <Accordion title="Facebook (8)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List Facebook pages](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_3eff32) | `GET /apis/v1/social/accounts/{accountId}/facebook-page` |
+| [Update Facebook page](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_3eff32) | `PUT /apis/v1/social/accounts/{accountId}/facebook-page` |
+| [Get Facebook post reactions](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_53ed18) | `GET /apis/v1/social/accounts/{accountId}/facebook-post-reactions` |
+| [List the posts a Facebook Page is tagged in](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_b38d3e) | `GET /apis/v1/social/accounts/{accountId}/facebook-tagged-posts` |
+| [List visitor posts on a Facebook Page](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_71edb5) | `GET /apis/v1/social/accounts/{accountId}/facebook-visitor-posts` |
+| [Get Facebook Page demographics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_facebook_4f17ba) | `GET /apis/v1/social/analytics/facebook/demographics` |
+| [Get Facebook Page insights](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_facebook_ee35af) | `GET /apis/v1/social/analytics/facebook/page-insights` |
+| [Get Facebook post monetization earnings](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_facebook_b22e2b) | `GET /apis/v1/social/analytics/facebook/post-earnings` |
+
+  </Accordion>
+  <Accordion title="Reddit (9)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List subreddit flairs](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_4ea533) | `GET /apis/v1/social/accounts/{accountId}/reddit-flairs` |
+| [Set Reddit post flair](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_4ea533) | `POST /apis/v1/social/accounts/{accountId}/reddit-flairs` |
+| [List Reddit subreddits](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_fd4a31) | `GET /apis/v1/social/accounts/{accountId}/reddit-subreddits` |
+| [Set default subreddit](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_fd4a31) | `PUT /apis/v1/social/accounts/{accountId}/reddit-subreddits` |
+| [Get subreddit rules](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_b399e6) | `GET /apis/v1/social/accounts/{accountId}/reddit-subreddits/{subreddit}/rules` |
+| [Vote on a Reddit post or comment](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_87c5f5) | `POST /apis/v1/social/accounts/{accountId}/reddit-vote` |
+| [Get the comments of a Reddit post](/api-reference/aisa-social/get_aisa_social_apis_v1_social_reddit_comments_postid) | `GET /apis/v1/social/reddit/comments/{postId}` |
+| [Get subreddit feed](/api-reference/aisa-social/get_aisa_social_apis_v1_social_reddit_feed) | `GET /apis/v1/social/reddit/feed` |
+| [Search posts](/api-reference/aisa-social/get_aisa_social_apis_v1_social_reddit_search) | `GET /apis/v1/social/reddit/search` |
+
+  </Accordion>
+  <Accordion title="Discord (23)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List Discord guild channels](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_797ef0) | `GET /apis/v1/social/accounts/{accountId}/discord-channels` |
+| [Get Discord account settings](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_7917f3) | `GET /apis/v1/social/accounts/{accountId}/discord-settings` |
+| [Update Discord settings](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_7917f3) | `PATCH /apis/v1/social/accounts/{accountId}/discord-settings` |
+| [Delete a Discord channel message](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_discord_channel_e763ce) | `DELETE /apis/v1/social/discord/channels/{channelId}/messages/{messageId}` |
+| [Crosspost Discord message](/api-reference/aisa-social/post_aisa_social_apis_v1_social_discord_channels__5a5295) | `POST /apis/v1/social/discord/channels/{channelId}/messages/{messageId}/crosspost` |
+| [List pinned messages](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_channels_c_81ff10) | `GET /apis/v1/social/discord/channels/{channelId}/pins` |
+| [Unpin a Discord message](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_discord_channel_d3b982) | `DELETE /apis/v1/social/discord/channels/{channelId}/pins/{messageId}` |
+| [Pin a Discord message](/api-reference/aisa-social/put_aisa_social_apis_v1_social_discord_channels_c_d3b982) | `PUT /apis/v1/social/discord/channels/{channelId}/pins/{messageId}` |
+| [Create a Discord public thread](/api-reference/aisa-social/post_aisa_social_apis_v1_social_discord_channels__ce7e49) | `POST /apis/v1/social/discord/channels/{channelId}/threads` |
+| [List Discord scheduled events](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_guilds_gui_a8112d) | `GET /apis/v1/social/discord/guilds/{guildId}/events` |
+| [Create a Discord scheduled event](/api-reference/aisa-social/post_aisa_social_apis_v1_social_discord_guilds_gu_a8112d) | `POST /apis/v1/social/discord/guilds/{guildId}/events` |
+| [Delete a Discord scheduled event](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_discord_guilds__d0ff92) | `DELETE /apis/v1/social/discord/guilds/{guildId}/events/{eventId}` |
+| [Get a Discord scheduled event](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_guilds_gui_d0ff92) | `GET /apis/v1/social/discord/guilds/{guildId}/events/{eventId}` |
+| [Update a Discord scheduled event](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_discord_guilds_g_d0ff92) | `PATCH /apis/v1/social/discord/guilds/{guildId}/events/{eventId}` |
+| [List Discord guild members](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_guilds_gui_87b03d) | `GET /apis/v1/social/discord/guilds/{guildId}/members` |
+| [Search Discord guild members](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_guilds_gui_ef6ef9) | `GET /apis/v1/social/discord/guilds/{guildId}/members/search` |
+| [Get a Discord guild member](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_guilds_gui_2d709a) | `GET /apis/v1/social/discord/guilds/{guildId}/members/{userId}` |
+| [Remove a role from a guild member](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_discord_guilds__af528d) | `DELETE /apis/v1/social/discord/guilds/{guildId}/members/{userId}/roles/{roleId}` |
+| [Assign a role to a guild member](/api-reference/aisa-social/put_aisa_social_apis_v1_social_discord_guilds_gui_af528d) | `PUT /apis/v1/social/discord/guilds/{guildId}/members/{userId}/roles/{roleId}` |
+| [List Discord guild roles](/api-reference/aisa-social/get_aisa_social_apis_v1_social_discord_guilds_gui_2438bd) | `GET /apis/v1/social/discord/guilds/{guildId}/roles` |
+| [Create a Discord guild role](/api-reference/aisa-social/post_aisa_social_apis_v1_social_discord_guilds_gu_2438bd) | `POST /apis/v1/social/discord/guilds/{guildId}/roles` |
+| [Delete a Discord guild role](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_discord_guilds__35190c) | `DELETE /apis/v1/social/discord/guilds/{guildId}/roles/{roleId}` |
+| [Edit a Discord guild role](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_discord_guilds_g_35190c) | `PATCH /apis/v1/social/discord/guilds/{guildId}/roles/{roleId}` |
+
+  </Accordion>
+  <Accordion title="Pinterest (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List Pinterest boards](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_8d2b9a) | `GET /apis/v1/social/accounts/{accountId}/pinterest-boards` |
+| [Create Pinterest board](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_8d2b9a) | `POST /apis/v1/social/accounts/{accountId}/pinterest-boards` |
+| [Set default Pinterest board](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_8d2b9a) | `PUT /apis/v1/social/accounts/{accountId}/pinterest-boards` |
+
+  </Accordion>
+  <Accordion title="Bluesky (2)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get Bluesky account settings](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_7d2f8f) | `GET /apis/v1/social/accounts/{accountId}/bluesky-settings` |
+| [Update Bluesky account settings](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_7d2f8f) | `PATCH /apis/v1/social/accounts/{accountId}/bluesky-settings` |
+
+  </Accordion>
+  <Accordion title="Google Business Profile (30)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get attribute metadata](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_2d8a3e) | `GET /apis/v1/social/accounts/{accountId}/gmb-attribute-metadata` |
+| [Get attributes](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_b29347) | `GET /apis/v1/social/accounts/{accountId}/gmb-attributes` |
+| [Update attributes](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_b29347) | `PUT /apis/v1/social/accounts/{accountId}/gmb-attributes` |
+| [Get food menus](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_63ad1c) | `GET /apis/v1/social/accounts/{accountId}/gmb-food-menus` |
+| [Update food menus](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_63ad1c) | `PUT /apis/v1/social/accounts/{accountId}/gmb-food-menus` |
+| [Get location details](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_7d035a) | `GET /apis/v1/social/accounts/{accountId}/gmb-location-details` |
+| [Update location details](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_7d035a) | `PUT /apis/v1/social/accounts/{accountId}/gmb-location-details` |
+| [List Google Business Profile locations](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_7ded08) | `GET /apis/v1/social/accounts/{accountId}/gmb-locations` |
+| [Update Google Business Profile location](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_7ded08) | `PUT /apis/v1/social/accounts/{accountId}/gmb-locations` |
+| [Assign Google Business Profile location to another profile](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_eef110) | `POST /apis/v1/social/accounts/{accountId}/gmb-locations/assign` |
+| [Delete photo](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accoun_aa8387) | `DELETE /apis/v1/social/accounts/{accountId}/gmb-media` |
+| [List media](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_aa8387) | `GET /apis/v1/social/accounts/{accountId}/gmb-media` |
+| [Upload photo](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_aa8387) | `POST /apis/v1/social/accounts/{accountId}/gmb-media` |
+| [Delete action link](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accoun_badf32) | `DELETE /apis/v1/social/accounts/{accountId}/gmb-place-actions` |
+| [List action links](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_badf32) | `GET /apis/v1/social/accounts/{accountId}/gmb-place-actions` |
+| [Update action link](/api-reference/aisa-social/patch_aisa_social_apis_v1_social_accounts_account_badf32) | `PATCH /apis/v1/social/accounts/{accountId}/gmb-place-actions` |
+| [Create action link](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_badf32) | `POST /apis/v1/social/accounts/{accountId}/gmb-place-actions` |
+| [Get reviews](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_cf07fe) | `GET /apis/v1/social/accounts/{accountId}/gmb-reviews` |
+| [Batch get reviews](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_a99a2c) | `POST /apis/v1/social/accounts/{accountId}/gmb-reviews/batch` |
+| [Get a review](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_de45eb) | `GET /apis/v1/social/accounts/{accountId}/gmb-reviews/{reviewId}` |
+| [Delete a review reply](/api-reference/aisa-social/delete_aisa_social_apis_v1_social_accounts_accoun_9b4cb2) | `DELETE /apis/v1/social/accounts/{accountId}/gmb-reviews/{reviewId}/reply` |
+| [Reply to a review](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_9b4cb2) | `POST /apis/v1/social/accounts/{accountId}/gmb-reviews/{reviewId}/reply` |
+| [Get services](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_a7f18f) | `GET /apis/v1/social/accounts/{accountId}/gmb-services` |
+| [Replace services](/api-reference/aisa-social/put_aisa_social_apis_v1_social_accounts_accountid_a7f18f) | `PUT /apis/v1/social/accounts/{accountId}/gmb-services` |
+| [Get verification state](/api-reference/aisa-social/get_aisa_social_apis_v1_social_accounts_accountid_3006c1) | `GET /apis/v1/social/accounts/{accountId}/gmb-verifications` |
+| [Start a verification](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_3006c1) | `POST /apis/v1/social/accounts/{accountId}/gmb-verifications` |
+| [Fetch verification options](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_85bc88) | `POST /apis/v1/social/accounts/{accountId}/gmb-verifications/options` |
+| [Complete a verification](/api-reference/aisa-social/post_aisa_social_apis_v1_social_accounts_accounti_8651fa) | `POST /apis/v1/social/accounts/{accountId}/gmb-verifications/{verificationId}/complete` |
+| [Get Google Business Profile performance metrics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_googlebu_7f26fd) | `GET /apis/v1/social/analytics/googlebusiness/performance` |
+| [Get Google Business Profile search keywords](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_googlebu_3c3e2d) | `GET /apis/v1/social/analytics/googlebusiness/search-keywords` |
+
+  </Accordion>
+  <Accordion title="Google Analytics (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Run a Google Analytics (GA4) realtime report](/api-reference/aisa-social/post_aisa_social_apis_v1_social_analytics_googlea_76dc87) | `POST /apis/v1/social/analytics/googleanalytics/realtime` |
+| [Run a Google Analytics (GA4) report](/api-reference/aisa-social/post_aisa_social_apis_v1_social_analytics_googlea_7e75f2) | `POST /apis/v1/social/analytics/googleanalytics/report` |
+| [List Google Analytics (GA4) dimensions and metrics](/api-reference/aisa-social/get_aisa_social_apis_v1_social_analytics_googlean_345a0f) | `GET /apis/v1/social/analytics/googleanalytics/metadata` |
+
+  </Accordion>
+</AccordionGroup>
+{/* endpoint-list:end */}

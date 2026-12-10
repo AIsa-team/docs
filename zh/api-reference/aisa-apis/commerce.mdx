@@ -1,0 +1,188 @@
+---
+title: "AIsa commerce"
+sidebarTitle: "概览"
+description: "搜索和读取 Amazon、TikTok Shop、Walmart、Temu 和 1688 的公开电商数据：商品、店铺、达人、关键词、评论和趋势，每个值都标明来源。"
+---
+
+AIsa commerce 读取公开的电商平台数据。它覆盖 Amazon、TikTok Shop、Walmart、Temu 和 1688 上的商品、店铺、卖家、评论和关键词，TikTok Shop 上的达人、视频和直播，以及 Google 搜索的关键词指标。所有平台用同一种请求和响应格式，每个值都带来源和采集时间。
+
+只需要你的 AIsa API Key，不需要连接任何账户。
+
+有[任务](/zh/tasks/overview)能完成同一件事时，用任务。例如 [`commerce.amazon.get_product`](/zh/tasks/commerce-amazon-get_product) 返回一个 Amazon 商品，数据源由 AIsa 选择。
+
+## 请求规则
+
+| 规则 | 说明 |
+| --- | --- |
+| **路径** | `/apis/v1/commerce/{platform}/{resource}`。搜索集合，例如 `/amazon/listings?q=…`；读取单个对象用 `/{resource}/{country}/{id}`，例如 `/amazon/listings/US/{listing_id}`。 |
+| **`country`** | 必填。站点国家，用大写 ISO 3166-1 alpha-2 代码：`GB`，不是 `UK`。每个端点列出它支持的国家。1688 只接受 `CN`。 |
+| **ID** | `listing_id`、`shop_id` 和 `creator_id` 都是平台自己的 ID，例如 Amazon 的 ASIN。 |
+| **分页** | 把上一页的 `next_cursor` 作为 `cursor` 传入。某一页可能为空。`next_cursor` 为 `null` 表示没有更多。 |
+| **`fields`** | 选择要返回的字段。不传则返回端点的默认字段。在详情端点上，`fields` 还决定 AIsa 向哪些数据源请求。 |
+| **数据来源** | `provenance=compact`（默认）给每个值附上 `source`，采集时间和许可汇总在 `meta.sources`。`provenance=full` 给出每个值的完整来源记录。没有数据源提供的字段列在 `missing` 里，并说明原因。 |
+
+## 各部分的用途
+
+| 部分 | 用途 |
+| --- | --- |
+| **Amazon** | 按关键词或图片搜商品，按价格、月销量和评分筛选商品，读取商品详情及其价格和排名历史、评论和关键词，浏览类目和卖家店铺，读取关键词指标。 |
+| **TikTok Shop** | 搜索商品、店铺、达人、视频和直播，并查看各自的榜单、详情和趋势；找出带某个商品的达人。 |
+| **Walmart** | 读取关键词指标、相关关键词、关键词下的商品，以及商品的关键词。 |
+| **Temu** | 浏览类目，搜索商品和店铺，读取商品详情。 |
+| **1688** | 按关键词或图片搜批发商品，读取热销榜，读取商品详情。 |
+| **Google 搜索** | 按国家和语言读取关键词趋势指标。 |
+
+## 使用流程
+
+<Steps>
+  <Step title="找商品">
+    按关键词搜索：[Amazon: Search listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listings) 或 [TikTok Shop: Search listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_listings)。按图片搜索：用 `/listings/by-image` 端点。看热销：用 `/rankings` 端点，例如 [TikTok Shop: Get listing rankings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_4678ac)。要按类目筛选，先从该平台的 `/categories` 端点拿到 `category_id`。
+  </Step>
+  <Step title="筛选市场">
+    在 Amazon 上，[Amazon: Research products](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_cd335b) 按价格、月销量和评分筛选某个类目的商品。[Amazon: Get category statistics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_categor_82e9ef) 汇总一个类目的数据。
+  </Step>
+  <Step title="看单个商品">
+    [Amazon: Get listing details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_dce8e9) 返回商品属性、报价和指标。再深入看 [Amazon: Get listing price and rank history](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_b31e1f)、[Amazon: Get listing reviews](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_4ba29d) 或 [Amazon: Get listing keywords](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_1d6e15)。在 TikTok Shop 上，可以读取商品的趋势、视频和达人。
+  </Step>
+  <Step title="衡量需求">
+    用 [Amazon: Get keyword metrics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_keyword_63e546)、[Walmart: Get keyword metrics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_walmart_keywor_bc2cf2) 和 [Google: Get keyword metrics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_google_keyword_35eb17) 比较搜索需求。`/keywords/related` 端点推荐更多关键词。
+  </Step>
+  <Step title="找到卖家和达人">
+    用 [Amazon: Get seller shop details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_shops_c_0448ec) 读取卖家店铺。在 TikTok Shop 上，[TikTok Shop: Find creators for a listing](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_67f343) 列出和该商品关联的达人及各自报告的销量，[TikTok Shop: Get creator details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_e336e0) 读取其中一位达人。
+  </Step>
+</Steps>
+
+## 快速开始
+
+调研一个 Amazon 商品。把 `B0EXAMPLE1` 换成第 1 步结果里的 ASIN。
+
+```bash
+export AISA_API_KEY=YOUR_AISA_API_KEY
+
+# 1. 搜索美国站商品
+curl "https://api.aisa.one/apis/v1/commerce/amazon/listings?country=US&q=standing%20desk" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 2. 读取一个商品
+curl "https://api.aisa.one/apis/v1/commerce/amazon/listings/US/B0EXAMPLE1" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 3. 近 30 天的价格和销售排名
+curl "https://api.aisa.one/apis/v1/commerce/amazon/listings/US/B0EXAMPLE1/history?days=30" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 4. 最新评论
+curl "https://api.aisa.one/apis/v1/commerce/amazon/listings/US/B0EXAMPLE1/reviews?sort_by=published_at" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 5. 这个关键词的搜索需求
+curl "https://api.aisa.one/apis/v1/commerce/amazon/keywords/metrics?country=US&q=standing%20desk&language=en" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+```
+
+## 注意事项
+
+- **指标是估算值。** 销量和 GMV 来自数据源，每个端点页面写明计算方式。例如 Amazon 的 30 天销量是下限，不是准确件数。
+- **缺失不等于零。** AIsa 不会用零填补缺失的观测值，也不做插值。
+- **翻页可能重复。** 有些数据源会在后面的页里重复同一个商品，AIsa 不去重。
+- 关于统一的请求格式：[Unified API](/zh/resources/unified-apis)。
+
+## 全部端点
+
+{/* endpoint-list:start (generated by scripts/regroup_api_reference.py from docs.json; do not edit) */}
+<AccordionGroup>
+  <Accordion title="Amazon (14)">
+
+| 接口 | 请求 |
+| --- | --- |
+| [Amazon: Search categories](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_categories) | `GET /apis/v1/commerce/amazon/categories` |
+| [Amazon: Get category statistics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_categor_82e9ef) | `GET /apis/v1/commerce/amazon/categories/{country}/{category_id}/statistics` |
+| [Amazon: Get keyword listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_keyword_9fcce9) | `GET /apis/v1/commerce/amazon/keywords/listings` |
+| [Amazon: Get keyword metrics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_keyword_63e546) | `GET /apis/v1/commerce/amazon/keywords/metrics` |
+| [Amazon: Get related keywords](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_keyword_bf16e1) | `GET /apis/v1/commerce/amazon/keywords/related` |
+| [Amazon: Search listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listings) | `GET /apis/v1/commerce/amazon/listings` |
+| [Amazon: Search listings by image](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_7b2dff) | `GET /apis/v1/commerce/amazon/listings/by-image` |
+| [Amazon: Research products](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_cd335b) | `GET /apis/v1/commerce/amazon/listings/research` |
+| [Amazon: Get listing details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_dce8e9) | `GET /apis/v1/commerce/amazon/listings/{country}/{listing_id}` |
+| [Amazon: Get listing price and rank history](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_b31e1f) | `GET /apis/v1/commerce/amazon/listings/{country}/{listing_id}/history` |
+| [Amazon: Get listing keywords](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_1d6e15) | `GET /apis/v1/commerce/amazon/listings/{country}/{listing_id}/keywords` |
+| [Amazon: Get listing reviews](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_listing_4ba29d) | `GET /apis/v1/commerce/amazon/listings/{country}/{listing_id}/reviews` |
+| [Amazon: Get seller shop details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_shops_c_0448ec) | `GET /apis/v1/commerce/amazon/shops/{country}/{shop_id}` |
+| [Amazon: Get shop listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_amazon_shops_c_bbda8e) | `GET /apis/v1/commerce/amazon/shops/{country}/{shop_id}/listings` |
+
+  </Accordion>
+  <Accordion title="TikTok Shop (30)">
+
+| 接口 | 请求 |
+| --- | --- |
+| [TikTok Shop: Search categories](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_ca_8cb9ad) | `GET /apis/v1/commerce/tiktok-shop/categories` |
+| [TikTok Shop: Get category trends](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_ca_d1799f) | `GET /apis/v1/commerce/tiktok-shop/categories/{country}/{category_id}/trends` |
+| [TikTok Shop: Get creator rankings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_f79b30) | `GET /apis/v1/commerce/tiktok-shop/creators/rankings` |
+| [TikTok Shop: Get creator details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_e336e0) | `GET /apis/v1/commerce/tiktok-shop/creators/{country}/{creator_id}` |
+| [TikTok Shop: Get creator trends](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_5ef726) | `GET /apis/v1/commerce/tiktok-shop/creators/{country}/{creator_id}/trends` |
+| [TikTok Shop: Get creator videos](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_66642c) | `GET /apis/v1/commerce/tiktok-shop/creators/{country}/{creator_id}/videos` |
+| [TikTok Shop: Search listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_listings) | `GET /apis/v1/commerce/tiktok-shop/listings` |
+| [TikTok Shop: Search listings by image](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_66b455) | `GET /apis/v1/commerce/tiktok-shop/listings/by-image` |
+| [TikTok Shop: Get listing rankings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_4678ac) | `GET /apis/v1/commerce/tiktok-shop/listings/rankings` |
+| [TikTok Shop: Get listing details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_7b6893) | `GET /apis/v1/commerce/tiktok-shop/listings/{country}/{listing_id}` |
+| [TikTok Shop: Get listing trends](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_5326e1) | `GET /apis/v1/commerce/tiktok-shop/listings/{country}/{listing_id}/trends` |
+| [TikTok Shop: Get listing videos](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_86d718) | `GET /apis/v1/commerce/tiktok-shop/listings/{country}/{listing_id}/videos` |
+| [TikTok Shop: Search livestreams](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_7eb31d) | `GET /apis/v1/commerce/tiktok-shop/livestreams` |
+| [TikTok Shop: Get livestream details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_87bf8b) | `GET /apis/v1/commerce/tiktok-shop/livestreams/{country}/{livestream_id}` |
+| [TikTok Shop: Get livestream trends](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_5066d6) | `GET /apis/v1/commerce/tiktok-shop/livestreams/{country}/{livestream_id}/trends` |
+| [TikTok Shop: Search shops](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_shops) | `GET /apis/v1/commerce/tiktok-shop/shops` |
+| [TikTok Shop: Get shop rankings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_sh_86d5ca) | `GET /apis/v1/commerce/tiktok-shop/shops/rankings` |
+| [TikTok Shop: Get shop details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_sh_07a7dd) | `GET /apis/v1/commerce/tiktok-shop/shops/{country}/{shop_id}` |
+| [TikTok Shop: Get shop listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_sh_4b3106) | `GET /apis/v1/commerce/tiktok-shop/shops/{country}/{shop_id}/listings` |
+| [TikTok Shop: Get shop trends](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_sh_00046b) | `GET /apis/v1/commerce/tiktok-shop/shops/{country}/{shop_id}/trends` |
+| [TikTok Shop: Search videos](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_videos) | `GET /apis/v1/commerce/tiktok-shop/videos` |
+| [TikTok Shop: Get video rankings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_vi_2a0f76) | `GET /apis/v1/commerce/tiktok-shop/videos/rankings` |
+| [TikTok Shop: Get video details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_vi_402b13) | `GET /apis/v1/commerce/tiktok-shop/videos/{country}/{video_id}` |
+| [TikTok Shop: Get video trends](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_vi_cffce3) | `GET /apis/v1/commerce/tiktok-shop/videos/{country}/{video_id}/trends` |
+| [TikTok Shop: Search creators](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_creators) | `GET /apis/v1/commerce/tiktok-shop/creators` |
+| [TikTok Shop: Get creator profiles in bulk](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_1c4b3f) | `GET /apis/v1/commerce/tiktok-shop/creators/batch` |
+| [TikTok Shop: Get creator listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_b91016) | `GET /apis/v1/commerce/tiktok-shop/creators/{country}/{creator_id}/listings` |
+| [TikTok Shop: Get creator sales performance](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_cr_0fde75) | `GET /apis/v1/commerce/tiktok-shop/creators/{country}/{creator_id}/performance` |
+| [TikTok Shop: Find creators for a listing](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_li_67f343) | `GET /apis/v1/commerce/tiktok-shop/listings/{country}/{listing_id}/creators` |
+| [TikTok Shop: Get shop creators](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_tiktok_shop_sh_4da335) | `GET /apis/v1/commerce/tiktok-shop/shops/{country}/{shop_id}/creators` |
+
+  </Accordion>
+  <Accordion title="Walmart (4)">
+
+| 接口 | 请求 |
+| --- | --- |
+| [Walmart: Get keyword listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_walmart_keywor_06bdeb) | `GET /apis/v1/commerce/walmart/keywords/listings` |
+| [Walmart: Get keyword metrics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_walmart_keywor_bc2cf2) | `GET /apis/v1/commerce/walmart/keywords/metrics` |
+| [Walmart: Get related keywords](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_walmart_keywor_156df1) | `GET /apis/v1/commerce/walmart/keywords/related` |
+| [Walmart: Get listing keywords](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_walmart_listin_944c4b) | `GET /apis/v1/commerce/walmart/listings/{country}/{listing_id}/keywords` |
+
+  </Accordion>
+  <Accordion title="Temu (4)">
+
+| 接口 | 请求 |
+| --- | --- |
+| [Temu: Browse categories](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_temu_categories) | `GET /apis/v1/commerce/temu/categories` |
+| [Temu: Search listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_temu_listings) | `GET /apis/v1/commerce/temu/listings` |
+| [Temu: Get listing details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_temu_listings__3e14aa) | `GET /apis/v1/commerce/temu/listings/{country}/{listing_id}` |
+| [Temu: Search shops](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_temu_shops) | `GET /apis/v1/commerce/temu/shops` |
+
+  </Accordion>
+  <Accordion title="1688 (4)">
+
+| 接口 | 请求 |
+| --- | --- |
+| [1688: Search listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_alibaba_1688_listings) | `GET /apis/v1/commerce/alibaba-1688/listings` |
+| [1688: Search suppliers by image](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_alibaba_1688_l_14d81a) | `GET /apis/v1/commerce/alibaba-1688/listings/by-image` |
+| [1688: Get bestselling listings](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_alibaba_1688_l_c375b4) | `GET /apis/v1/commerce/alibaba-1688/listings/rankings` |
+| [1688: Get listing details](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_alibaba_1688_l_9fe25e) | `GET /apis/v1/commerce/alibaba-1688/listings/{country}/{listing_id}` |
+
+  </Accordion>
+  <Accordion title="Google 搜索 (1)">
+
+| 接口 | 请求 |
+| --- | --- |
+| [Google: Get keyword metrics](/zh/api-reference/aisa-commerce/get_aisa_commerce_apis_v1_commerce_google_keyword_35eb17) | `GET /apis/v1/commerce/google/keywords/metrics` |
+
+  </Accordion>
+</AccordionGroup>
+{/* endpoint-list:end */}
