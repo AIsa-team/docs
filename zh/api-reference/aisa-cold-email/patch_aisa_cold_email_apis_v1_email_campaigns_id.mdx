@@ -13,7 +13,7 @@ x-aisa-operation-id: "patch_aisa_cold_email_apis_v1_email_campaigns_id"
 - **可用状态:** enabled
 - **请求 URL 模板:** `https://dev-api.aisa.one/apis/v1/email/campaigns/{id}`
 - **id:** path; 必填
-- **Runtime 事实版本:** 00f1fdba512e8f7ead781f69c0966779bad16e8b2d39453077ce41977c4e321b
+- **Runtime 事实版本:** 57edf7ab38c4fd8b28528b78686fa718974016eda6dd276d85531714bacb400e
 
 [完整 OpenAPI 定义](https://aisa-docs-dev.mintlify.dev/docs/openapi/zh/aisa-cold-email.json)
 
@@ -54,36 +54,167 @@ x-aisa-operation-id: "patch_aisa_cold_email_apis_v1_email_campaigns_id"
           "additionalProperties": false,
           "properties": {
             "approval": {
+              "description": "Which emails wait for approval before sending: none, first_email (each recipient's first email) or every_email. A waiting email is listed by GET /apis/v1/email/messages?status=pending_approval until it is approved, declined or edited; once approved it goes out in the recipient's office hours. Emails already waiting that no longer need approval go out without it.",
+              "enum": [
+                "none",
+                "first_email",
+                "every_email"
+              ],
               "type": "string"
             },
             "daily_limit": {
+              "default": 50,
+              "description": "Maximum emails this campaign sends per day. It never exceeds what the sender's domains allow (up to 45 per domain per day once warmed up, shared by the sender's campaigns).",
+              "maximum": 1000,
+              "minimum": 1,
               "type": "integer"
             },
             "metadata": {
               "additionalProperties": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "description": "Your own keys and values. They replace the current metadata; {} removes it. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+              "maxProperties": 20,
+              "propertyNames": {
+                "maxLength": 40,
+                "minLength": 1,
                 "type": "string"
               },
               "type": "object"
             },
             "name": {
+              "description": "Campaign name for your own reference.",
+              "maxLength": 120,
+              "minLength": 1,
               "type": "string"
             },
             "schedule": {
+              "additionalProperties": false,
+              "description": "Sending window. Hours are read in each recipient's own time zone when their country or time zone is known, otherwise in schedule.timezone. It replaces the whole current schedule; omitted fields take their defaults.",
+              "properties": {
+                "days": {
+                  "description": "Days emails go out on. Default mon to fri.",
+                  "items": {
+                    "enum": [
+                      "sun",
+                      "mon",
+                      "tue",
+                      "wed",
+                      "thu",
+                      "fri",
+                      "sat"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 7,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "end_hour": {
+                  "default": 17,
+                  "description": "Emails go out before this hour.",
+                  "maximum": 24,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "start_hour": {
+                  "default": 9,
+                  "description": "First hour emails go out in.",
+                  "maximum": 23,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "timezone": {
+                  "default": "America/New_York",
+                  "description": "IANA time zone, such as Europe/Berlin, used for recipients whose own time zone is unknown.",
+                  "maxLength": 60,
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "steps": {
+              "description": "The whole sequence in order, 1 to 6 steps. It replaces the current steps.",
               "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                    "maxLength": 10000,
+                    "type": "string"
+                  },
+                  "delay_days": {
+                    "default": 3,
+                    "description": "Sending days (see schedule.days) to wait after the previous step. Ignored on the first step. Intervals are whole days only.",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "subject": {
+                    "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                    "maxLength": 300,
+                    "type": "string"
+                  },
+                  "variants": {
+                    "default": [],
+                    "description": "Up to 3 alternative versions of this step for A/B testing. Each recipient always gets the same version. Campaign details report how each version performed.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                          "maxLength": 10000,
+                          "type": "string"
+                        },
+                        "subject": {
+                          "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "weight": {
+                          "default": 1,
+                          "description": "With variants: this version's share of recipients, relative to the other versions.",
+                          "maximum": 100,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "body"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 3,
+                    "type": "array"
+                  },
+                  "weight": {
+                    "default": 1,
+                    "description": "With variants: this version's share of recipients, relative to the other versions.",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "body"
+                ],
                 "type": "object"
               },
+              "maxItems": 6,
+              "minItems": 1,
               "type": "array"
             },
             "stop_on_company_reply": {
+              "description": "When one person at a company replies, stop emailing the others at that company.",
               "type": "boolean"
             },
             "track_clicks": {
+              "description": "Count clicks by redirecting links.",
               "type": "boolean"
             },
             "track_opens": {
+              "description": "Count opens with a tracking image.",
               "type": "boolean"
             }
           },
