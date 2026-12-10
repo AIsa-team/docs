@@ -10,11 +10,48 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import compose_openapi  # noqa: E402
+from source_governance import policy_errors  # noqa: E402
 import vocab_scan  # noqa: E402
 
 METHODS = {"get", "post", "put", "delete", "patch", "options", "head", "trace"}
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 DISALLOWED_VOCAB_RULES = {"IN01", "IN05", "IN11"}
+PROSE_KEYS = {"summary", "description"}
+SOURCE_CLOCK_KEYS = ("kind", "url", "fetched_at", "owner", "refresh_policy", "review_period_days", "policy_revision")
+
+
+def undo_batch2_prose_amendment(test, root, doc, source, source_file):
+    """Undo the bounded AIS-1146 prose-only amendment so historical wire-contract tests can verify prior layers."""
+    review = json.loads((root / "docs/current-source-review-20261210/batch2-prose-review.json").read_text())
+    entry = review["reversible_sources"][source_file]
+    test.assertEqual(source["content_hash"], compose_openapi.digest(doc))
+    test.assertEqual(source["content_hash"], entry["source_hash"])
+    if entry.get("nested_prior_source", True):
+        test.assertEqual(source["prior_source"], entry["prior_source"])
+    else:
+        # Flat x-aisa-source (e.g. tikhub.json, kept flat to stay well under the 8 MiB compiled file limit):
+        # verify every non-content_hash metadata field matches the prior source verbatim.
+        src_without_hash = {k: v for k, v in source.items() if k != "content_hash"}
+        prior_without_hash = {k: v for k, v in entry["prior_source"].items() if k != "content_hash"}
+        test.assertEqual(src_without_hash, prior_without_hash)
+    test.assertEqual(policy_errors(source), [])
+    for key in SOURCE_CLOCK_KEYS:
+        if key in entry["prior_source"]:
+            test.assertEqual(source[key], entry["prior_source"][key])
+    for edit in reversed(entry["edits"]):
+        leaf = edit["pointer"][-1]
+        test.assertIn(leaf, PROSE_KEYS)
+        parent = doc
+        for key in edit["pointer"][:-1]:
+            parent = parent[key]
+        test.assertEqual(compose_openapi.digest(parent[leaf]), edit["after_sha256"])
+        if edit["had_before"]:
+            parent[leaf] = copy.deepcopy(edit["before"])
+        else:
+            parent.pop(leaf)
+    prior = copy.deepcopy(entry["prior_source"])
+    test.assertEqual(prior["content_hash"], compose_openapi.digest(doc))
+    return prior
 
 TARGETS = (
     "agentmail-official.json",

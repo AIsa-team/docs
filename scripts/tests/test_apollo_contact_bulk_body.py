@@ -8,6 +8,7 @@ from compose_openapi import compose, digest
 from runtime_registry import public_mirror_index
 from test_runtime_contracts import facts, operation
 from apollo_source_history import undo_contact_bulk_body_amendment
+from test_batch2_prose_quality import undo_batch2_prose_amendment
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -17,6 +18,7 @@ class ApolloContactBulkBodyTests(unittest.TestCase):
         review = json.loads((ROOT / 'docs/current-source-review-20261017/apollo-contact-bulk-body-review.json').read_text())
         doc = json.loads((ROOT / review['source_file']).read_text())
         source = doc['info'].pop('x-aisa-source')
+        source = undo_batch2_prose_amendment(self, ROOT, doc, source, review['source_file'])
         op = copy.deepcopy(doc['paths'][review['source_path']]['post'])
         self.assertNotIn('parameters', op)
         self.assertEqual(op.pop('requestBody'), review['official_request_body'])
