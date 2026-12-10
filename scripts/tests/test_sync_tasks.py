@@ -616,6 +616,32 @@ class DynamicTests(unittest.TestCase):
             self.assertTrue((root / "tasks/research-find_sources.mdx").is_file())
             self.assertIn("Research", (root / "docs.json").read_text())
 
+    def test_tasks_nest_first_in_the_aisa_apis_group_when_navigation_has_one(self):
+        docs = navigation()
+        for entry in docs["navigation"]["languages"]:
+            c = sync.COPY[entry["language"]]
+            entry["tabs"][0]["groups"] += [
+                {"group": c["home"], "icon": "cubes", "pages": [{"group": "AIsa Social", "pages": ["social-page"]}]},
+                {"group": "Browse", "pages": ["vendor-page"]},
+            ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs.json").write_text(json.dumps(docs))
+            sync.write(root, tasks(detail()), "https://api.aisa.one")
+            sync.write(root, tasks(detail()), "https://api.aisa.one")  # a rerun keeps one copy
+            sync.validate_publication(root, api="https://api.aisa.one")
+            written = json.loads((root / "docs.json").read_text())
+            for entry in written["navigation"]["languages"]:
+                c = sync.COPY[entry["language"]]
+                groups = entry["tabs"][0]["groups"]
+                self.assertEqual([g["group"] for g in groups], [c["overview"], c["home"], "Browse"])
+                home = groups[1]["pages"]
+                self.assertEqual([g["group"] for g in home], [c["group"], "AIsa Social"])
+                self.assertNotIn("icon", home[0])
+                self.assertEqual(home[0]["pages"][0], sync.page_path(entry["language"], "overview"))
+            sync.write(root, [], "https://api.aisa.one")
+            self.assertEqual(docs, json.loads((root / "docs.json").read_text()))
+
     def test_people_domain_label_and_runtime_override(self):
         people_tasks = tasks(detail("people.enrich"))
         with tempfile.TemporaryDirectory() as directory:

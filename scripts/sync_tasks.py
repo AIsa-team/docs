@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("en", "zh")
 COPY = {
     "en": {
-        "group": "Tasks", "tab": "API Reference", "overview": "Overview",
+        "group": "Tasks", "tab": "API Reference", "overview": "Overview", "home": "AIsa APIs",
         "intro": "Each Task has one input contract and a normalized result. The API chooses sources using the task's strategy. Availability and fields depend on the selected input; a backup source is not guaranteed.",
         "list": "Available tasks", "task": "Task", "description": "Description",
         "contract": "The request and response panels use the schemas published by this API. Conditional requirements and allowed combinations are part of the request schema. Check the complete schema before combining filters or identities.",
@@ -39,7 +39,7 @@ COPY = {
         "seo": "SEO", "geo": "GEO (AI visibility)",
     },
     "zh": {
-        "group": "任务", "tab": "API 参考", "overview": "概览",
+        "group": "任务", "tab": "API 参考", "overview": "概览", "home": "AIsa 自有 API",
         "intro": "每个任务使用统一的输入契约和结果结构。API 按任务策略选择数据源；可用能力和字段取决于具体输入，不保证每组条件都有备用来源。",
         "list": "可用任务", "task": "任务", "description": "说明",
         "contract": "上方请求和响应面板使用此 API 发布的 Schema。条件必填和参数组合限制属于请求契约；组合筛选条件或账号身份前，请查看完整 Schema。",
@@ -405,6 +405,11 @@ def write(root: Path, tasks: list[dict], api: str, release=None) -> None:
         c = COPY[language]
         tab = next(t for t in entry["tabs"] if t["tab"] == c["tab"])
         groups = [g for g in tab["groups"] if g.get("group") != c["group"]]
+        # With an "AIsa APIs" group (openapi/nav-groups.json), Tasks is its
+        # first subgroup; without one, Tasks is a top-level group after Overview.
+        home = next((g for g in groups if g.get("group") == c["home"]), None)
+        if home is not None:
+            home["pages"] = [p for p in home["pages"] if not (isinstance(p, dict) and p.get("group") == c["group"])]
         if tasks:
             by_domain = {}
             domain_labels = {}
@@ -430,9 +435,12 @@ def write(root: Path, tasks: list[dict], api: str, release=None) -> None:
                 for platform, platform_pages in sorted(bucket["platforms"].items()):
                     pages.append({"group": bucket["platform_labels"][platform], "pages": platform_pages})
                 domain_groups.append({"group": domain_labels.get(domain) or c.get(domain, domain.title()), "pages": pages})
-            group = {"group": c["group"], "icon": "list-check", "pages": [page_path(language, "overview")] + domain_groups}
-            at = next((i + 1 for i, g in enumerate(groups) if g.get("group") == c["overview"]), 0)
-            groups.insert(at, group)
+            pages = [page_path(language, "overview")] + domain_groups
+            if home is not None:
+                home["pages"].insert(0, {"group": c["group"], "pages": pages})
+            else:
+                at = next((i + 1 for i, g in enumerate(groups) if g.get("group") == c["overview"]), 0)
+                groups.insert(at, {"group": c["group"], "icon": "list-check", "pages": pages})
         tab["groups"] = groups
     for language in LANGUAGES:
         folder = root / page_path(language, "")
