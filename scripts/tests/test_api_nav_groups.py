@@ -211,7 +211,7 @@ class AIsaApiOverviewTests(unittest.TestCase):
             groups = self.product_groups(language)
             self.assertEqual(set(groups), set(self.PRODUCTS), language)
             for name, node in groups.items():
-                page = f'{prefix}aisa-apis/{self.PRODUCTS[name]}'
+                page = f'{prefix}api-reference/aisa-apis/{self.PRODUCTS[name]}'
                 self.assertEqual(node['pages'][0], page)
                 self.assertEqual(nav_pages(node).count(page), 1)
                 text = (ROOT / (page + '.mdx')).read_text()
