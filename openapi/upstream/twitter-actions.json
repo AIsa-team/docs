@@ -8,7 +8,7 @@
       "kind": "manual",
       "url": "https://github.com/AIsa-team/docs/blob/7783840e4710bb00886143feab84606f8aaea67c/openapi/twitter-actions.json",
       "fetched_at": "2026-09-29T21:25:55+08:00",
-      "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+      "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
       "converter": "scripts/import_existing_contracts.py@1",
       "path_space": "public",
       "owner": "AIsa-team/docs",
@@ -47,7 +47,7 @@
           "cost_tier": "low"
         },
         "summary": "Link an X/Twitter account (start OAuth)",
-        "description": "Start the OAuth flow that links a user's X/Twitter account to the AIsa API key on the request. Call this once per source user. AIsa returns an authorization URL — the user opens it in a browser, approves the requested scopes, and X redirects back to AIsa's fixed callback. AIsa stores the resulting session against your API key, and every subsequent Twitter write call (e.g., `POST /twitter/follow_twitter`) uses that session automatically.\n\nThe returned `auth_url` is short-lived; generate a fresh one every time the user needs to (re-)link.",
+        "description": "Initiate an X/Twitter OAuth authorization flow and return a short-lived `auth_url` for the user to approve requested scopes. Once authorized, the linked session is reused automatically by subsequent Twitter write actions.",
         "operationId": "authTwitterUser",
         "security": [
           {
@@ -63,7 +63,7 @@
                 "properties": {
                   "aisa_api_key": {
                     "type": "string",
-                    "description": "Your AIsa API key (the `sk-aisa-...` value). REQUIRED in the JSON body in addition to the `Authorization: Bearer` header — the OAuth session is bound to this key. Sending only the header returns HTTP 422; sending only the body returns 404."
+                    "description": "Caller bearer credential (`sk-aisa-...`) required in the JSON request body in addition to the `Authorization: Bearer` header so the resulting X/Twitter OAuth session is bound to the caller."
                   },
                   "scopes": {
                     "type": "array",
@@ -153,7 +153,7 @@
           "cost_tier": "low"
         },
         "summary": "Unlike a tweet",
-        "description": "Remove the source user's like from a tweet. Mirrors the [official X v2 `DELETE /2/users/{id}/likes/{tweet_id}` endpoint](https://docs.x.com/x-api/users/unlike-post), routed through the AIsa gateway. Uses POST (not DELETE) for consistency with the other AIsa Twitter write actions.\n\n**Authentication.** Requires an OAuth session for the source user, attached to your AIsa API key. Link the account once via `POST /apis/v1/twitter/auth_twitter`.\n\n**Scopes.** The underlying X session must hold `like.write`, `tweet.read`, and `users.read`.\n\nUnliking a tweet the source user has not liked is a no-op and still returns `200` with `liked: false`.",
+        "description": "Remove a like from a specified tweet (`tweet_id`) on behalf of the linked X/Twitter account via POST. Requires `like.write`, `tweet.read`, and `users.read` scopes; unliking a tweet not currently liked is an idempotent no-op.",
         "operationId": "unlikeTwitter",
         "security": [
           {
@@ -249,7 +249,7 @@
           "cost_tier": "med"
         },
         "summary": "Like a tweet",
-        "description": "Like a tweet on behalf of the authenticated source user. Mirrors the [official X v2 `POST /2/users/{id}/likes` endpoint](https://docs.x.com/x-api/users/like-post), routed through the AIsa gateway.\n\n**Authentication.** Requires an OAuth session for the source user, attached to your AIsa API key. Link the account once via `POST /apis/v1/twitter/auth_twitter`.\n\n**Scopes.** The underlying X session must hold `like.write`, `tweet.read`, and `users.read`.\n\nLiking a tweet already liked is a no-op and still returns `200` with `liked: true`.",
+        "description": "Like a specified tweet (`tweet_id`) on behalf of the linked X/Twitter account (mirroring X v2 `POST /2/users/{id}/likes`). Requires `like.write`, `tweet.read`, and `users.read` scopes; liking an already-liked tweet is an idempotent no-op.",
         "operationId": "likeTwitter",
         "security": [
           {
@@ -359,7 +359,7 @@
           "note": "nominal_usd is a static reference, NOT a guaranteed minimum; actual charge = provider_cost x multiplier and can be higher or lower"
         },
         "summary": "Post or edit a tweet",
-        "description": "Publish a new tweet on behalf of the authenticated source user, or edit an existing tweet. Mirrors the [official X v2 `POST /2/tweets` endpoint](https://docs.x.com/x-api/posts/create-post), routed through the AIsa gateway.\n\n**Authentication.** Requires an OAuth session for the source user, attached to your AIsa API key. Link the account once via `POST /apis/v1/twitter/auth_twitter`.\n\n**Scopes.** The underlying X session must hold `tweet.read`, `tweet.write`, and `users.read`.\n\n**Mutually exclusive fields.** `media`, `poll`, `quote_tweet_id`, and `card_uri` cannot be combined in the same request. At most one of them may be set.",
+        "description": "Publish a new tweet or edit an existing tweet on behalf of the linked X/Twitter account (mirroring X v2 `POST /2/tweets`). Requires `tweet.read`, `tweet.write`, and `users.read` scopes; `media`, `poll`, `quote_tweet_id`, and `card_uri` are mutually exclusive.",
         "operationId": "postTwitter",
         "security": [
           {
@@ -672,7 +672,7 @@
     "/twitter/upload_media": {
       "post": {
         "summary": "Upload media (pre-upload for tweets)",
-        "description": "Upload a single image, GIF, or video and receive a `media_id` you can attach to a tweet via [`post_twitter`](/api-reference/twitter/post_twitter-post-twitter) (`media.media_ids`). Routed through the AIsa gateway at `https://api.aisa.one/apis/v1/twitter/upload_media`.\n\n**Content type — `multipart/form-data` only.** Send the file as a multipart form part. **Do not send a JSON body** — a JSON request is rejected with `400 \"upload_media requires multipart/form-data with a single media file field\"`.\n\n**Two-step media flow.**\n1. `POST /apis/v1/twitter/upload_media` with the file → returns `media_id`.\n2. `POST /apis/v1/twitter/post_twitter` with `{ \"media\": { \"media_ids\": [\"<media_id>\"] } }`.\n\nAlternatively, `post_twitter` accepts inline file parts via `media_files` in a single multipart request, skipping this pre-upload step.\n\n**Authentication.** Requires an OAuth session for the source user, attached to your AIsa API key. Link the account once via [`POST /apis/v1/twitter/auth_twitter`](/api-reference/twitter/post_twitter-auth-twitter).\n\n**Scopes.** The underlying X session must hold `media.write` (plus `tweet.read`, `users.read`).\n\nMedia upload is a prerequisite step and is not separately metered — you are billed when you publish the tweet via `post_twitter`.",
+        "description": "Pre-upload a single image, GIF, or video as `multipart/form-data` (JSON bodies are rejected with HTTP 400) to obtain a `media_id` for `post_twitter`. Requires a linked X session with `media.write`, `tweet.read`, and `users.read` scopes.",
         "operationId": "uploadTwitterMedia",
         "security": [
           {
@@ -765,7 +765,7 @@
           "cost_tier": "low"
         },
         "summary": "Unfollow a user on X/Twitter",
-        "description": "Make the authenticated source user unfollow the given target user on X/Twitter. Mirrors the [official X v2 `DELETE /2/users/{source_user_id}/following/{target_user_id}` endpoint](https://docs.x.com/x-api/users/unfollow-user), routed through the AIsa gateway. Uses POST (not DELETE) for consistency with the other AIsa Twitter write actions.\n\n**Authentication.** Requires an OAuth session for the source user, attached to your AIsa API key. Link the account once via `POST /apis/v1/twitter/auth_twitter`.\n\n**Scopes.** The underlying X session must hold `follows.write`, `tweet.read`, and `users.read`.\n\nUnfollowing a user you don't currently follow is a no-op and still returns `200` with `following: false`.",
+        "description": "Unfollow a target X/Twitter user (`target_user_id`) on behalf of the linked account via POST. Requires `follows.write`, `tweet.read`, and `users.read` scopes; unfollowing a user not currently followed is an idempotent no-op.",
         "operationId": "unfollowTwitterUser",
         "security": [
           {
@@ -858,7 +858,7 @@
           "cost_tier": "med"
         },
         "summary": "Follow a user on X/Twitter",
-        "description": "Make the authenticated source user follow the given target user on X/Twitter. Mirrors the [official X v2 `POST /2/users/{id}/following` endpoint](https://docs.x.com/x-api/users/follow-user), routed through the AIsa gateway.\n\n**Authentication.** This is a write action that requires an OAuth session for the source user, attached to your AIsa API key. Link your X account once by calling `POST /apis/v1/twitter/auth_twitter` — AIsa then uses that session automatically for every write request sent with your key.\n\n**Scopes.** The underlying X session must hold `follows.write`, `tweet.read`, and `users.read`.",
+        "description": "Follow a target X/Twitter user (`target_user_id`) on behalf of the linked OAuth account (mirroring X v2 `POST /2/users/{id}/following`). Requires an active session linked via `/twitter/auth_twitter` with `follows.write`, `tweet.read`, and `users.read` scopes.",
         "operationId": "followTwitterUser",
         "security": [
           {
