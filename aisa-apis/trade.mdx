@@ -1,0 +1,103 @@
+---
+title: "AIsa Trade"
+sidebarTitle: "Overview"
+description: "Find importers, exporters and their contacts from customs records, study a company's suppliers and buyers, and size a market with trade statistics."
+---
+
+AIsa Trade reads global trade data. It covers customs shipment records (declarations and bills of lading), the companies that import and export, their suppliers, buyers and contacts, official trade statistics, and Harmonized System (HS) product codes.
+
+Use it to find buyers or suppliers for a product, study a company's supply chain, build an outreach list, or compare demand across countries. You need only your AIsa API key.
+
+## How requests work
+
+| Rule | What it means |
+| --- | --- |
+| **Product** | Name a product with `hs_code` (6 to 10 digits; 2 to 10 for statistics) or with `product` text. [Find Harmonized System (HS) product codes](/api-reference/trade/trade-hs-codes) turns a word such as `laptop` into a code. |
+| **Countries** | `importer_country`, `exporter_country` and `country` take a country, such as `US`. |
+| **Role** | `role` is `importer` or `exporter`. Company search and lead search require it. For a company's partners, `role` is `supplier` (the default) or `buyer`. |
+| **Dates** | `since` and `until` are `YYYY-MM-DD`. |
+| **Pages** | List responses have `total`, `has_more` and `next_cursor`. Pass `next_cursor` as `cursor` for the next page. |
+| **Coverage** | Customs records exist for some countries only. [Check country customs and trade statistics coverage](/api-reference/trade/trade-coverage) shows what each country has. |
+
+## What each part does
+
+| Part | Use it to |
+| --- | --- |
+| **HS codes and coverage** | Find the code for a product, and check which countries have import, export and official data. |
+| **Companies** | Look up a company by name or domain, search companies by product, country and role, and read a company's profile, suppliers or buyers, shipments and decision-maker contacts. |
+| **Leads** | Find active importers or exporters and their verified contacts in one call. |
+| **Shipments** | Search customs declarations and bills of lading by importer, exporter, product or HS code. |
+| **Market data** | Query trade statistics and monthly trends, and brief import demand, search interest and market size across up to 10 countries. |
+
+## Workflow
+
+<Steps>
+  <Step title="Pick the product code">
+    [Find Harmonized System (HS) product codes](/api-reference/trade/trade-hs-codes) with `q=laptop` returns codes such as `847130`. Check the target countries with [Check country customs and trade statistics coverage](/api-reference/trade/trade-coverage).
+  </Step>
+  <Step title="Find companies">
+    [Search importing or exporting companies](/api-reference/trade/trade-companies-search) returns companies with their shipment count and recorded value. To find one company you already know, use [Look up a trade company by name or domain](/api-reference/trade/trade-companies-lookup). Both return the company `id`.
+  </Step>
+  <Step title="Study a company">
+    [Get a company's trade profile and overview](/api-reference/trade/trade-companies-id) summarizes its trade. [List a company's suppliers or buyers](/api-reference/trade/trade-companies-id-partners) shows who it trades with. [List a company's historical customs shipments](/api-reference/trade/trade-companies-id-shipments) lists each shipment with its date, product, ports, weight and value.
+  </Step>
+  <Step title="Reach decision makers">
+    [Find decision-maker contacts with verified work emails at a company](/api-reference/trade/trade-companies-id-contacts) filters by department and seniority. To search companies and get contacts in one call, use [Find active importers or exporters with verified contacts](/api-reference/trade/trade-leads-find).
+  </Step>
+  <Step title="Size the market">
+    [Query trade market statistics and monthly trends](/api-reference/trade/trade-stats-query) returns statistics and monthly trends from customs records, official statistics or both. Choose with `basis`: `records`, `official` or both (the default). [Brief product import demand, search interest, and market sizing across countries](/api-reference/trade/trade-markets-brief) compares countries for one product.
+  </Step>
+</Steps>
+
+## Quick start
+
+Find US importers of laptops, then their suppliers and contacts. Replace `co_...` with an `id` from step 2.
+
+```bash
+export AISA_API_KEY=YOUR_AISA_API_KEY
+
+# 1. Find the HS code for a product
+curl "https://api.aisa.one/apis/v1/trade/hs-codes?q=laptop&limit=5" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 2. Find US importers of that code
+curl -X POST "https://api.aisa.one/apis/v1/trade/companies/search" \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"hs_code": "847130", "importer_country": "US", "role": "importer", "limit": 10}'
+
+# 3. Who supplies one of them
+curl "https://api.aisa.one/apis/v1/trade/companies/co_.../partners?role=supplier" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 4. Purchasing contacts with verified work emails
+curl "https://api.aisa.one/apis/v1/trade/companies/co_.../contacts?department=purchasing" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+```
+
+## Good to know
+
+- **Records are not complete.** Customs data depends on what each country publishes. Check coverage before you compare countries.
+- **Forwarders.** Company and lead searches leave out freight forwarders by default. Send `exclude_forwarders: false` to include them.
+- **Email quality.** Contacts default to `min_email_status=verified`. Set `risky` to include less certain emails.
+
+## All endpoints
+
+{/* endpoint-list:start (generated by scripts/regroup_api_reference.py from docs.json; do not edit) */}
+
+| Endpoint | Request |
+| --- | --- |
+| [Look up a trade company by name or domain](/api-reference/trade/trade-companies-lookup) | `GET /apis/v1/trade/companies/lookup` |
+| [Search importing or exporting companies](/api-reference/trade/trade-companies-search) | `POST /apis/v1/trade/companies/search` |
+| [Get a company's trade profile and overview](/api-reference/trade/trade-companies-id) | `GET /apis/v1/trade/companies/{id}` |
+| [Find decision-maker contacts with verified work emails at a company](/api-reference/trade/trade-companies-id-contacts) | `GET /apis/v1/trade/companies/{id}/contacts` |
+| [List a company's suppliers or buyers](/api-reference/trade/trade-companies-id-partners) | `GET /apis/v1/trade/companies/{id}/partners` |
+| [List a company's historical customs shipments](/api-reference/trade/trade-companies-id-shipments) | `GET /apis/v1/trade/companies/{id}/shipments` |
+| [Check country customs and trade statistics coverage](/api-reference/trade/trade-coverage) | `GET /apis/v1/trade/coverage` |
+| [Find Harmonized System (HS) product codes](/api-reference/trade/trade-hs-codes) | `GET /apis/v1/trade/hs-codes` |
+| [Find active importers or exporters with verified contacts](/api-reference/trade/trade-leads-find) | `POST /apis/v1/trade/leads/find` |
+| [Brief product import demand, search interest, and market sizing across countries](/api-reference/trade/trade-markets-brief) | `POST /apis/v1/trade/markets/brief` |
+| [Search customs shipment declarations and bills of lading](/api-reference/trade/trade-shipments-search) | `POST /apis/v1/trade/shipments/search` |
+| [Query trade market statistics and monthly trends](/api-reference/trade/trade-stats-query) | `POST /apis/v1/trade/stats/query` |
+
+{/* endpoint-list:end */}

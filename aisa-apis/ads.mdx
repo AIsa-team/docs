@@ -1,0 +1,407 @@
+---
+title: "AIsa Ads"
+sidebarTitle: "Overview"
+description: "Read and manage campaigns, ad sets, ads, audiences, conversions and insights on Meta, Google, TikTok, LinkedIn, Reddit and other ad platforms through one ads connection."
+---
+
+AIsa Ads manages ad accounts that your users authorize. One set of endpoints reads and changes campaigns, ad sets, ads, audiences and conversions on Meta Ads, Google Ads, TikTok Ads, LinkedIn Ads, Pinterest Ads, X Ads, Reddit Ads, Microsoft Advertising, OpenAI Ads and Whop Ads. Fields that only one platform has sit in its own group, such as Google Ads keywords or Meta product catalogs.
+
+Use it to build reporting, campaign management or an ads agent that acts on your users' accounts. To read public ad libraries or a competitor's ads without an account, use a [Task](/tasks/overview) in the Ads domain first.
+
+## How the objects fit together
+
+| Object | ID | What it is |
+| --- | --- | --- |
+| Profile | `prf_…` | The container the connection belongs to. AIsa uses your default profile when you send no `profileId`. |
+| Ads connection | `adc_…` | One ad platform authorized under a profile. Every call names it with `connectionId`. |
+| Ad account | platform ID | An account the connection can manage, such as Meta `act_…`, a Google Ads customer ID or a TikTok advertiser ID. |
+| Campaign, ad set, ad | platform IDs | The usual hierarchy. An ad set is an ad group on Google, TikTok and Reddit. |
+
+## What each part does
+
+| Part | Use it to |
+| --- | --- |
+| **Accounts & access** | Connect a platform, list connections and ad accounts, check an account before you create ads, and read the change log. |
+| **Campaigns** | List campaigns with spend and results, read the campaign tree, and create, update, pause or delete campaigns. |
+| **Ad sets** | Create and change ad sets (ad groups), their budgets and targeting. |
+| **Ads** | Create a full ad in one call, boost a post, duplicate, pause or resume ads, and set automated rules. |
+| **Audiences & targeting** | Build custom audiences, search interests and targeting options, and estimate reach. |
+| **Conversions & leads** | Send conversion events, manage lead forms and read submitted leads. |
+| **Insights** | Read daily metrics and run custom performance queries. |
+| **Platform groups** (Meta, Google, TikTok, LinkedIn, Reddit) | Use features only one platform has. |
+
+## Workflow
+
+<Steps>
+  <Step title="Connect an ad platform">
+    [Connect an ad platform](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connect_platform) with `meta`, `google`, `tiktok`, `linkedin`, `pinterest`, `x`, `reddit` or `microsoft`, and open the returned `authUrl`. OpenAI Ads and Whop Ads connect with an API key through their `/credentials` endpoint instead.
+  </Step>
+  <Step title="Find the connection and the ad account">
+    Poll [Get a connect session](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connect_sessions_sessionid) until it completes. Then [List ads connections](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connections) for the `adc_…` ID, and [List ad accounts](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts) for the accounts it can manage.
+  </Step>
+  <Step title="Read performance">
+    [List campaigns](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns) returns spend, impressions and clicks per campaign. [Get campaign tree](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_tree) nests ad sets and ads with rolled-up metrics. [Flexible live insights query](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_insights) runs a custom report on Meta, Google Ads or TikTok.
+  </Step>
+  <Step title="Check before you spend">
+    For Meta, [Check an ad account before creating ads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_health) checks the payment method, spending limit, Page, pixel and more, with a fix link for each problem. Many create endpoints also take `validateOnly: true`, which checks the request without acting. Each endpoint page lists the platforms it supports.
+  </Step>
+  <Step title="Create and change">
+    [Create standalone ad](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_create) creates a campaign, an ad set and an ad in one call. To build step by step, use [Create a standalone campaign](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns) and [Create a standalone ad group](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_ad_sets). Pause or resume with [Pause or resume a single ad](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_adid_status).
+  </Step>
+</Steps>
+
+## Quick start
+
+Connect Meta Ads and read last month's campaign results. Every call is read only.
+
+```bash
+export AISA_API_KEY=YOUR_AISA_API_KEY
+
+# 1. Start the hosted sign-in, then open authUrl in a browser
+curl "https://api.aisa.one/apis/v1/ads/connect/meta" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 2. Find the connection ID (adc_...)
+curl "https://api.aisa.one/apis/v1/ads/connections" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 3. List the ad accounts it can manage
+curl "https://api.aisa.one/apis/v1/ads/accounts?connectionId=adc_..." \
+  -H "Authorization: Bearer $AISA_API_KEY"
+
+# 4. Campaigns with spend, impressions and clicks for a date range
+curl "https://api.aisa.one/apis/v1/ads/campaigns?connectionId=adc_...&adAccountId=act_...&fromDate=2026-11-01&toDate=2026-11-30" \
+  -H "Authorization: Bearer $AISA_API_KEY"
+```
+
+## Good to know
+
+- **Spending needs two things.** A request that can spend money or change spend needs a key with the `ads:spend` scope and the header `X-Aisa-Confirm: spend`. Without the header, AIsa refuses with `409 confirmation_required`, says what would happen, and sends nothing. A request with `validateOnly: true`, where the endpoint offers it, needs no confirmation.
+- **New campaigns start paused.** [Create a standalone campaign](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns) creates the campaign `PAUSED` unless you send `status: ACTIVE` where the platform supports it.
+- **Budgets are in whole currency units.** `budgetAmount: 50` is 50.00 in the ad account's currency, not cents.
+- **Idempotency.** Send an `Idempotency-Key` with each write. AIsa never retries a write for you.
+- More on profiles and connections: [Unified APIs](/resources/unified-apis).
+
+## All endpoints
+
+{/* endpoint-list:start (generated by scripts/regroup_api_reference.py from docs.json; do not edit) */}
+<AccordionGroup>
+  <Accordion title="Accounts & access (11)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List ad accounts](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts) | `GET /apis/v1/ads/accounts` |
+| [Update ad account settings](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_accounts) | `PATCH /apis/v1/ads/accounts` |
+| [Create ad account](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts) | `POST /apis/v1/ads/accounts` |
+| [Read an ad account's campaigns and ad sets live](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_live) | `GET /apis/v1/ads/accounts/live` |
+| [Ad account change / audit log](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_activity) | `GET /apis/v1/ads/activity` |
+| [Get a connect session](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connect_sessions_sessionid) | `GET /apis/v1/ads/connect/sessions/{sessionId}` |
+| [Connect an ad platform](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connect_platform) | `GET /apis/v1/ads/connect/{platform}` |
+| [Connect an ad platform with an API key](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_connect_platform_credentials) | `POST /apis/v1/ads/connect/{platform}/credentials` |
+| [List ads connections](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connections) | `GET /apis/v1/ads/connections` |
+| [Disconnect an ads connection](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_connections_connectionid) | `DELETE /apis/v1/ads/connections/{connectionId}` |
+| [Get an ads connection](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_connections_connectionid) | `GET /apis/v1/ads/connections/{connectionId}` |
+
+  </Accordion>
+  <Accordion title="Campaigns (10)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List campaigns](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns) | `GET /apis/v1/ads/campaigns` |
+| [Create a standalone campaign](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns) | `POST /apis/v1/ads/campaigns` |
+| [Pause or resume many campaigns](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns_bulk_status) | `POST /apis/v1/ads/campaigns/bulk-status` |
+| [Delete a campaign](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_campaigns_campaignid) | `DELETE /apis/v1/ads/campaigns/{campaignId}` |
+| [Get live campaign details](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid) | `GET /apis/v1/ads/campaigns/{campaignId}` |
+| [Update a campaign](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid) | `PUT /apis/v1/ads/campaigns/{campaignId}` |
+| [Get campaign analytics](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_analytics) | `GET /apis/v1/ads/campaigns/{campaignId}/analytics` |
+| [Duplicate a campaign](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns_campaignid_duplicate) | `POST /apis/v1/ads/campaigns/{campaignId}/duplicate` |
+| [Pause or resume a campaign](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_status) | `PUT /apis/v1/ads/campaigns/{campaignId}/status` |
+| [Get campaign tree](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_tree) | `GET /apis/v1/ads/tree` |
+
+  </Accordion>
+  <Accordion title="Ad sets (7)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List ad sets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_ad_sets) | `GET /apis/v1/ads/ad-sets` |
+| [Create a standalone ad group](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_ad_sets) | `POST /apis/v1/ads/ad-sets` |
+| [Delete an ad set](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_ad_sets_adsetid) | `DELETE /apis/v1/ads/ad-sets/{adSetId}` |
+| [Get live ad-set details](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_ad_sets_adsetid) | `GET /apis/v1/ads/ad-sets/{adSetId}` |
+| [Update an ad set](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_ad_sets_adsetid) | `PUT /apis/v1/ads/ad-sets/{adSetId}` |
+| [Duplicate an ad set](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_ad_sets_adsetid_duplicate) | `POST /apis/v1/ads/ad-sets/{adSetId}/duplicate` |
+| [Pause or resume a single ad set](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_ad_sets_adsetid_status) | `PUT /apis/v1/ads/ad-sets/{adSetId}/status` |
+
+  </Accordion>
+  <Accordion title="Ads (25)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List ads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads) | `GET /apis/v1/ads` |
+| [List ads that need attention](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_alerts) | `GET /apis/v1/ads/alerts` |
+| [Dismiss an ads alert](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_alerts_alertid_dismiss) | `POST /apis/v1/ads/alerts/{alertId}/dismiss` |
+| [Boost post as ad](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_boost) | `POST /apis/v1/ads/boost` |
+| [Create standalone ad](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_create) | `POST /apis/v1/ads/create` |
+| [List ad labels](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_labels) | `GET /apis/v1/ads/labels` |
+| [Create a Google Ads label](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_labels) | `POST /apis/v1/ads/labels` |
+| [List ad rules](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_rules) | `GET /apis/v1/ads/rules` |
+| [Create an ad rule](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_rules) | `POST /apis/v1/ads/rules` |
+| [List every change ad rules made](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_rules_activity) | `GET /apis/v1/ads/rules/activity` |
+| [List ready-made ad rules](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_rules_templates) | `GET /apis/v1/ads/rules/templates` |
+| [Delete an ad rule](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_rules_ruleid) | `DELETE /apis/v1/ads/rules/{ruleId}` |
+| [Get an ad rule](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_rules_ruleid) | `GET /apis/v1/ads/rules/{ruleId}` |
+| [Update an ad rule](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_rules_ruleid) | `PATCH /apis/v1/ads/rules/{ruleId}` |
+| [Preview an ad rule](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_rules_ruleid_preview) | `POST /apis/v1/ads/rules/{ruleId}/preview` |
+| [List an ad rule's runs](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_rules_ruleid_runs) | `GET /apis/v1/ads/rules/{ruleId}/runs` |
+| [Cancel an ad](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_adid) | `DELETE /apis/v1/ads/{adId}` |
+| [Get ad details](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid) | `GET /apis/v1/ads/{adId}` |
+| [Update ad](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_adid) | `PUT /apis/v1/ads/{adId}` |
+| [Get ad analytics](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_analytics) | `GET /apis/v1/ads/{adId}/analytics` |
+| [List comments on an ad](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_comments) | `GET /apis/v1/ads/{adId}/comments` |
+| [Read the platform's review verdict for an ad](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_review) | `GET /apis/v1/ads/{adId}/review` |
+| [Pause or resume a single ad](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_adid_status) | `PUT /apis/v1/ads/{adId}/status` |
+| [Get ad tracking tags](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_tracking_tags) | `GET /apis/v1/ads/{adId}/tracking-tags` |
+| [Set ad tracking tags](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_adid_tracking_tags) | `PATCH /apis/v1/ads/{adId}/tracking-tags` |
+
+  </Accordion>
+  <Accordion title="Audiences & targeting (9)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List custom audiences](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_audiences) | `GET /apis/v1/ads/audiences` |
+| [Create custom audience](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_audiences) | `POST /apis/v1/ads/audiences` |
+| [Delete custom audience](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_audiences_audienceid) | `DELETE /apis/v1/ads/audiences/{audienceId}` |
+| [Get audience details](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_audiences_audienceid) | `GET /apis/v1/ads/audiences/{audienceId}` |
+| [Update an audience](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_audiences_audienceid) | `PUT /apis/v1/ads/audiences/{audienceId}` |
+| [Remove users from audience](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_audiences_audienceid_users) | `DELETE /apis/v1/ads/audiences/{audienceId}/users` |
+| [Add users to audience](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_audiences_audienceid_users) | `POST /apis/v1/ads/audiences/{audienceId}/users` |
+| [Estimate audience reach](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_targeting_reach_estimate) | `POST /apis/v1/ads/targeting/reach-estimate` |
+| [Search targeting options](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_targeting_search) | `GET /apis/v1/ads/targeting/search` |
+
+  </Accordion>
+  <Accordion title="Conversions & leads (8)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Send conversion events](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_conversions) | `POST /apis/v1/ads/conversions` |
+| [Get Event Match Quality](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_conversions_quality) | `GET /apis/v1/ads/conversions/quality` |
+| [List lead forms](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_lead_forms) | `GET /apis/v1/ads/lead-forms` |
+| [Create a lead form](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_lead_forms) | `POST /apis/v1/ads/lead-forms` |
+| [Archive a lead form](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_lead_forms_formid) | `DELETE /apis/v1/ads/lead-forms/{formId}` |
+| [Get a lead form](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_lead_forms_formid) | `GET /apis/v1/ads/lead-forms/{formId}` |
+| [List submitted leads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_leads) | `GET /apis/v1/ads/leads` |
+| [Count leads by status](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_leads_counts) | `GET /apis/v1/ads/leads/counts` |
+
+  </Accordion>
+  <Accordion title="Insights (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Flexible live insights query](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_insights) | `GET /apis/v1/ads/insights` |
+| [Search the public Ad Library](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_library) | `GET /apis/v1/ads/library` |
+| [Get daily account metrics](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_timeline) | `GET /apis/v1/ads/timeline` |
+
+  </Accordion>
+  <Accordion title="Meta Ads (73)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Ad account finances](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_finance) | `GET /apis/v1/ads/accounts/finance` |
+| [Check an ad account before creating ads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_health) | `GET /apis/v1/ads/accounts/health` |
+| [Remove a user from an ad account](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_users) | `DELETE /apis/v1/ads/accounts/users` |
+| [Ad account users](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_users) | `GET /apis/v1/ads/accounts/users` |
+| [Assign a user to an ad account](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_users) | `POST /apis/v1/ads/accounts/users` |
+| [List advertisable apps](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_advertisable_applications) | `GET /apis/v1/ads/advertisable-applications` |
+| [Businesses list](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_businesses) | `GET /apis/v1/ads/businesses` |
+| [Business users](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_businesses_users) | `GET /apis/v1/ads/businesses/users` |
+| [Get ad account DSA defaults](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_dsa_defaults) | `GET /apis/v1/ads/dsa-defaults` |
+| [Get DSA recommendations](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_dsa_recommendations) | `GET /apis/v1/ads/dsa-recommendations` |
+| [List Instagram ad identities](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_instagram_accounts) | `GET /apis/v1/ads/instagram-accounts` |
+| [Remove a user from a Page](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_page_users) | `DELETE /apis/v1/ads/page-users` |
+| [Page users of a business](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_page_users) | `GET /apis/v1/ads/page-users` |
+| [Assign a user to a Page](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_page_users) | `POST /apis/v1/ads/page-users` |
+| [List partnership permissions](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_partnership_permissions) | `GET /apis/v1/ads/partnership-permissions` |
+| [Set partnership permission](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_partnership_permissions) | `POST /apis/v1/ads/partnership-permissions` |
+| [List high-demand periods](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_high_demand_periods) | `GET /apis/v1/ads/high-demand-periods` |
+| [Schedule a budget increase](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_high_demand_periods) | `POST /apis/v1/ads/high-demand-periods` |
+| [Get iOS 14 campaign limits](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_ios_fourteen_campaign_limits) | `GET /apis/v1/ads/ios-fourteen-campaign-limits` |
+| [Create reach-frequency prediction](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_rf_predictions) | `POST /apis/v1/ads/rf-predictions` |
+| [Cancel reach-frequency booking](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_rf_predictions_predictionid) | `DELETE /apis/v1/ads/rf-predictions/{predictionId}` |
+| [Get reach-frequency prediction](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_rf_predictions_predictionid) | `GET /apis/v1/ads/rf-predictions/{predictionId}` |
+| [Reserve reach-frequency inventory](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_rf_predictions_predicti_26b922) | `POST /apis/v1/ads/rf-predictions/{predictionId}/reserve` |
+| [A/B tests and lift studies](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_studies) | `GET /apis/v1/ads/studies` |
+| [Browse targeting categories](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_targeting_browse) | `GET /apis/v1/ads/targeting/browse` |
+| [List value rule sets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_value_rule_sets) | `GET /apis/v1/ads/value-rule-sets` |
+| [Create a value rule set](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_value_rule_sets) | `POST /apis/v1/ads/value-rule-sets` |
+| [Delete a value rule set](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_value_rule_sets_value_0c2d11) | `DELETE /apis/v1/ads/value-rule-sets/{valueRuleSetId}` |
+| [Read a value rule set](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_value_rule_sets_valuerulesetid) | `GET /apis/v1/ads/value-rule-sets/{valueRuleSetId}` |
+| [Replace a value rule set](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_value_rule_sets_valuerulesetid) | `PUT /apis/v1/ads/value-rule-sets/{valueRuleSetId}` |
+| [Create Click-to-Call ad](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_call) | `POST /apis/v1/ads/call` |
+| [Create messaging ad](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_messaging) | `POST /apis/v1/ads/messaging` |
+| [Render pre-create ad previews](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_preview) | `POST /apis/v1/ads/preview` |
+| [Duplicate an ad](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_adid_duplicate) | `POST /apis/v1/ads/{adId}/duplicate` |
+| [Direct video and image URLs for an ad](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_media) | `GET /apis/v1/ads/{adId}/media` |
+| [Render previews of an existing ad](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_preview) | `GET /apis/v1/ads/{adId}/preview` |
+| [Creative library](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_creatives) | `GET /apis/v1/ads/creatives` |
+| [Create a standalone creative](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_creatives) | `POST /apis/v1/ads/creatives` |
+| [Delete a creative](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_creatives_creativeid) | `DELETE /apis/v1/ads/creatives/{creativeId}` |
+| [Creative details](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_creatives_creativeid) | `GET /apis/v1/ads/creatives/{creativeId}` |
+| [Rename a creative](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_creatives_creativeid) | `PUT /apis/v1/ads/creatives/{creativeId}` |
+| [Ad image library](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_images) | `GET /apis/v1/ads/images` |
+| [Upload an ad image from base64](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_images) | `POST /apis/v1/ads/images` |
+| [List Instagram posts to boost](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_instagram_posts) | `GET /apis/v1/ads/instagram-posts` |
+| [List partnership ad content](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_partnership_content) | `GET /apis/v1/ads/partnership-content` |
+| [Ad video library](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_videos) | `GET /apis/v1/ads/videos` |
+| [Upload an ad video](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_videos) | `POST /apis/v1/ads/videos` |
+| [Delete an ad video](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_videos_videoid) | `DELETE /apis/v1/ads/videos/{videoId}` |
+| [Get ad video processing status](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_videos_videoid) | `GET /apis/v1/ads/videos/{videoId}` |
+| [List Meta product catalogs](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs) | `GET /apis/v1/ads/catalogs` |
+| [Create a Meta product catalog](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_catalogs) | `POST /apis/v1/ads/catalogs` |
+| [Delete a product catalog](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_catalogs_catalogid) | `DELETE /apis/v1/ads/catalogs/{catalogId}` |
+| [Get a product catalog](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid) | `GET /apis/v1/ads/catalogs/{catalogId}` |
+| [Get a bulk request's status](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid_batch_8aff94) | `GET /apis/v1/ads/catalogs/{catalogId}/batches/{handle}` |
+| [List a catalog's product feeds](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid_feeds) | `GET /apis/v1/ads/catalogs/{catalogId}/feeds` |
+| [Create a product feed](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_catalogs_catalogid_feeds) | `POST /apis/v1/ads/catalogs/{catalogId}/feeds` |
+| [List a feed's uploads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid_feeds_d16892) | `GET /apis/v1/ads/catalogs/{catalogId}/feeds/{feedId}/uploads` |
+| [Fetch a feed file now](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_catalogs_catalogid_feed_d16892) | `POST /apis/v1/ads/catalogs/{catalogId}/feeds/{feedId}/uploads` |
+| [List a catalog's product sets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid_product_sets) | `GET /apis/v1/ads/catalogs/{catalogId}/product-sets` |
+| [Create a product set](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_catalogs_catalogid_prod_f8fc1d) | `POST /apis/v1/ads/catalogs/{catalogId}/product-sets` |
+| [Delete a product set](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_catalogs_catalogid_pr_5e4dc0) | `DELETE /apis/v1/ads/catalogs/{catalogId}/product-sets/{productSetId}` |
+| [Update a product set](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_catalogs_catalogid_produ_5e4dc0) | `PUT /apis/v1/ads/catalogs/{catalogId}/product-sets/{productSetId}` |
+| [List a catalog's products](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid_products) | `GET /apis/v1/ads/catalogs/{catalogId}/products` |
+| [Add a product to a catalog](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_catalogs_catalogid_products) | `POST /apis/v1/ads/catalogs/{catalogId}/products` |
+| [Create, update or delete products in bulk](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_catalogs_catalogid_prod_9d9ec9) | `POST /apis/v1/ads/catalogs/{catalogId}/products/batch` |
+| [Delete a product](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_catalogs_catalogid_pr_0fcfd0) | `DELETE /apis/v1/ads/catalogs/{catalogId}/products/{productId}` |
+| [Get a product](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_catalogs_catalogid_produ_0fcfd0) | `GET /apis/v1/ads/catalogs/{catalogId}/products/{productId}` |
+| [Update a product](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_catalogs_catalogid_produ_0fcfd0) | `PUT /apis/v1/ads/catalogs/{catalogId}/products/{productId}` |
+| [List leads for a single form](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_lead_forms_formid_leads) | `GET /apis/v1/ads/lead-forms/{formId}/leads` |
+| [Delete a test lead](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_lead_forms_formid_test_leads) | `DELETE /apis/v1/ads/lead-forms/{formId}/test-leads` |
+| [Create a test lead](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_lead_forms_formid_test_leads) | `POST /apis/v1/ads/lead-forms/{formId}/test-leads` |
+| [Submit async insights report](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_insights_reports) | `POST /apis/v1/ads/insights/reports` |
+| [Poll an async insights report run](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_insights_reports_reportrunid) | `GET /apis/v1/ads/insights/reports/{reportRunId}` |
+
+  </Accordion>
+  <Accordion title="Google Ads (85)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Get ad account billing](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_billing) | `GET /apis/v1/ads/accounts/billing` |
+| [Set up ad account billing (monthly invoicing)](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_billing) | `POST /apis/v1/ads/accounts/billing` |
+| [Get manager account hierarchy](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_hierarchy) | `GET /apis/v1/ads/accounts/hierarchy` |
+| [Accept, decline, cancel or end a manager link](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_accounts_manager_links) | `PATCH /apis/v1/ads/accounts/manager-links` |
+| [Invite a client account to a manager](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_manager_links) | `POST /apis/v1/ads/accounts/manager-links` |
+| [Revoke a user access invitation](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_user_invitations) | `DELETE /apis/v1/ads/accounts/user-invitations` |
+| [List user access invitations](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_user_invitations) | `GET /apis/v1/ads/accounts/user-invitations` |
+| [Invite a user to an ad account by email](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_user_invitations) | `POST /apis/v1/ads/accounts/user-invitations` |
+| [Withdraw an invitation awaiting multi-party approval](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_user_invitat_1d6fed) | `DELETE /apis/v1/ads/accounts/user-invitations/pending-approvals` |
+| [List invitations awaiting multi-party approval](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_user_invitation_1d6fed) | `GET /apis/v1/ads/accounts/user-invitations/pending-approvals` |
+| [Remove a Google Ads label](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_labels_labelid) | `DELETE /apis/v1/ads/labels/{labelId}` |
+| [Update a Google Ads label](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_labels_labelid) | `PATCH /apis/v1/ads/labels/{labelId}` |
+| [Detach a Google Ads label](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_labels_labelid_assignments) | `DELETE /apis/v1/ads/labels/{labelId}/assignments` |
+| [Attach a Google Ads label](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_labels_labelid_assignments) | `POST /apis/v1/ads/labels/{labelId}/assignments` |
+| [List portfolio bid strategies](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_bid_strategies) | `GET /apis/v1/ads/bid-strategies` |
+| [Create portfolio bid strategy](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_bid_strategies) | `POST /apis/v1/ads/bid-strategies` |
+| [Update portfolio bid strategy](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_bid_strategies_strategyid) | `PATCH /apis/v1/ads/bid-strategies/{strategyId}` |
+| [Read a campaign's ad schedule (dayparting)](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_ad__83a9a8) | `GET /apis/v1/ads/campaigns/{campaignId}/ad-schedule` |
+| [Replace a campaign's ad schedule (dayparting)](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_ad__83a9a8) | `PUT /apis/v1/ads/campaigns/{campaignId}/ad-schedule` |
+| [Read a campaign's current bidding](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_bidding) | `GET /apis/v1/ads/campaigns/{campaignId}/bidding` |
+| [Get campaign conversion goals](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_con_6ea0b0) | `GET /apis/v1/ads/campaigns/{campaignId}/conversion-goals` |
+| [Update campaign conversion goals](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_campaigns_campaignid_c_6ea0b0) | `PATCH /apis/v1/ads/campaigns/{campaignId}/conversion-goals` |
+| [Read a Google campaign's device, location, excluded location, and language targeting](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_targeting) | `GET /apis/v1/ads/campaigns/{campaignId}/targeting` |
+| [Edit a Google campaign's device, location, excluded location, or language targeting](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_targeting) | `PUT /apis/v1/ads/campaigns/{campaignId}/targeting` |
+| [List Google Ads recommendations](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_recommendations) | `GET /apis/v1/ads/recommendations` |
+| [Apply Google Ads recommendations](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_recommendations_apply) | `POST /apis/v1/ads/recommendations/apply` |
+| [Dismiss Google Ads recommendations](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_recommendations_dismiss) | `POST /apis/v1/ads/recommendations/dismiss` |
+| [List shared budgets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_shared_budgets) | `GET /apis/v1/ads/shared-budgets` |
+| [Create a shared budget](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_shared_budgets) | `POST /apis/v1/ads/shared-budgets` |
+| [List negative keyword lists](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_negative_keyword_lists) | `GET /apis/v1/ads/accounts/negative-keyword-lists` |
+| [Create a negative keyword list](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_negative_keywo_5c3c7f) | `POST /apis/v1/ads/accounts/negative-keyword-lists` |
+| [Delete a negative keyword list](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_negative_key_295d71) | `DELETE /apis/v1/ads/accounts/negative-keyword-lists/{listId}` |
+| [Get a negative keyword list](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_negative_keywor_295d71) | `GET /apis/v1/ads/accounts/negative-keyword-lists/{listId}` |
+| [Rename a negative keyword list](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_accounts_negative_keywor_295d71) | `PUT /apis/v1/ads/accounts/negative-keyword-lists/{listId}` |
+| [Replace negative list keywords](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_accounts_negative_keywor_8bdebe) | `PUT /apis/v1/ads/accounts/negative-keyword-lists/{listId}/keywords` |
+| [List campaign negative lists](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_neg_24428f) | `GET /apis/v1/ads/campaigns/{campaignId}/negative-keyword-lists` |
+| [Replace campaign negative lists](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_neg_24428f) | `PUT /apis/v1/ads/campaigns/{campaignId}/negative-keyword-lists` |
+| [List campaign-level negative keywords](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_neg_d9291b) | `GET /apis/v1/ads/campaigns/{campaignId}/negative-keywords` |
+| [Replace campaign-level negative keywords](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_neg_d9291b) | `PUT /apis/v1/ads/campaigns/{campaignId}/negative-keywords` |
+| [List Search keywords](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_keywords) | `GET /apis/v1/ads/keywords` |
+| [Add Search ad-group keywords](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_keywords) | `POST /apis/v1/ads/keywords` |
+| [Get historical keyword metrics](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_keywords_historical_metrics) | `POST /apis/v1/ads/keywords/historical-metrics` |
+| [Generate keyword ideas](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_keywords_ideas) | `POST /apis/v1/ads/keywords/ideas` |
+| [Remove a Search keyword](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_keywords_keywordid) | `DELETE /apis/v1/ads/keywords/{keywordId}` |
+| [Pause or enable a Search keyword](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_keywords_keywordid) | `PATCH /apis/v1/ads/keywords/{keywordId}` |
+| [Google Ads search terms report](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_search_terms) | `GET /apis/v1/ads/search-terms` |
+| [Remove account callout](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_callouts) | `DELETE /apis/v1/ads/accounts/callouts` |
+| [List account callouts](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_callouts) | `GET /apis/v1/ads/accounts/callouts` |
+| [Add account callouts](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_callouts) | `POST /apis/v1/ads/accounts/callouts` |
+| [Update account callouts](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_accounts_callouts) | `PUT /apis/v1/ads/accounts/callouts` |
+| [Remove account sitelink](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_sitelinks) | `DELETE /apis/v1/ads/accounts/sitelinks` |
+| [List account sitelinks](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_sitelinks) | `GET /apis/v1/ads/accounts/sitelinks` |
+| [Add account sitelinks](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_sitelinks) | `POST /apis/v1/ads/accounts/sitelinks` |
+| [Update account sitelinks](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_accounts_sitelinks) | `PUT /apis/v1/ads/accounts/sitelinks` |
+| [Remove account snippet](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_accounts_structured_snippets) | `DELETE /apis/v1/ads/accounts/structured-snippets` |
+| [List account snippets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_accounts_structured_snippets) | `GET /apis/v1/ads/accounts/structured-snippets` |
+| [Add account snippets](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_accounts_structured_snippets) | `POST /apis/v1/ads/accounts/structured-snippets` |
+| [Update account snippets](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_accounts_structured_snippets) | `PUT /apis/v1/ads/accounts/structured-snippets` |
+| [Remove ad-group assets](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_ad_sets_adsetid_assets) | `DELETE /apis/v1/ads/ad-sets/{adSetId}/assets` |
+| [List ad-group assets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_ad_sets_adsetid_assets) | `GET /apis/v1/ads/ad-sets/{adSetId}/assets` |
+| [Attach ad-group assets](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_ad_sets_adsetid_assets) | `POST /apis/v1/ads/ad-sets/{adSetId}/assets` |
+| [Update ad-group assets](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_ad_sets_adsetid_assets) | `PUT /apis/v1/ads/ad-sets/{adSetId}/assets` |
+| [Remove campaign assets](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_campaigns_campaignid_assets) | `DELETE /apis/v1/ads/campaigns/{campaignId}/assets` |
+| [List campaign assets](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_assets) | `GET /apis/v1/ads/campaigns/{campaignId}/assets` |
+| [Attach campaign assets](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns_campaignid_assets) | `POST /apis/v1/ads/campaigns/{campaignId}/assets` |
+| [Update campaign assets](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_assets) | `PUT /apis/v1/ads/campaigns/{campaignId}/assets` |
+| [List Performance Max asset groups](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_ass_bb4817) | `GET /apis/v1/ads/campaigns/{campaignId}/asset-groups` |
+| [Create a Performance Max asset group](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns_campaignid_as_bb4817) | `POST /apis/v1/ads/campaigns/{campaignId}/asset-groups` |
+| [Remove a Performance Max asset group](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_campaigns_campaignid__5c211a) | `DELETE /apis/v1/ads/campaigns/{campaignId}/asset-groups/{assetGroupId}` |
+| [Get a Performance Max asset group](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_campaigns_campaignid_ass_5c211a) | `GET /apis/v1/ads/campaigns/{campaignId}/asset-groups/{assetGroupId}` |
+| [Update a Performance Max asset group](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_campaigns_campaignid_a_5c211a) | `PATCH /apis/v1/ads/campaigns/{campaignId}/asset-groups/{assetGroupId}` |
+| [Link or unlink asset group assets](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_campaigns_campaignid_as_2291fd) | `POST /apis/v1/ads/campaigns/{campaignId}/asset-groups/{assetGroupId}/assets` |
+| [Replace an asset group's listing-group tree](/api-reference/aisa-ads/put_aisa_ads_apis_v1_ads_campaigns_campaignid_ass_a1f9dd) | `PUT /apis/v1/ads/campaigns/{campaignId}/asset-groups/{assetGroupId}/listing-group-filters` |
+| [List conversion actions](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_conversions_actions) | `GET /apis/v1/ads/conversions/actions` |
+| [Create website conversion action](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_conversions_actions) | `POST /apis/v1/ads/conversions/actions` |
+| [Update a conversion action's settings](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_conversions_actions_actionid) | `PATCH /apis/v1/ads/conversions/actions/{actionId}` |
+| [Adjust uploaded conversions](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_conversions_adjustments) | `POST /apis/v1/ads/conversions/adjustments` |
+| [List custom conversion goals](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_conversions_custom_goals) | `GET /apis/v1/ads/conversions/custom-goals` |
+| [Create a custom conversion goal](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_conversions_custom_goals) | `POST /apis/v1/ads/conversions/custom-goals` |
+| [Remove a custom conversion goal](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_conversions_custom_go_047de4) | `DELETE /apis/v1/ads/conversions/custom-goals/{goalId}` |
+| [Update a custom conversion goal](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_conversions_custom_goa_047de4) | `PATCH /apis/v1/ads/conversions/custom-goals/{goalId}` |
+| [List account conversion goals](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_conversions_goals) | `GET /apis/v1/ads/conversions/goals` |
+| [Update account conversion goals](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_conversions_goals) | `PATCH /apis/v1/ads/conversions/goals` |
+| [Google Local Services Ads leads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_local_services_leads) | `GET /apis/v1/ads/local-services/leads` |
+| [List lead conversations](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_local_services_leads_lea_868b73) | `GET /apis/v1/ads/local-services/leads/{leadId}/conversations` |
+
+  </Accordion>
+  <Accordion title="TikTok Ads (10)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List TikTok Business Centers](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_business_centers) | `GET /apis/v1/ads/business-centers` |
+| [Set the TikTok brand identity of an ads-only connection](/api-reference/aisa-ads/patch_aisa_ads_apis_v1_ads_connect_tiktok_brand_identity) | `PATCH /apis/v1/ads/connect/tiktok/brand-identity` |
+| [List TikTok ad pixels](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_pixels) | `GET /apis/v1/ads/pixels` |
+| [List TikTok ad identities](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_tiktok_identities) | `GET /apis/v1/ads/tiktok-identities` |
+| [Per-creative performance inside TikTok Smart+ ads](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_tiktok_smart_plus_materials) | `GET /apis/v1/ads/tiktok-smart-plus-materials` |
+| [Review status of every TikTok Smart+ ad of an advertiser](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_tiktok_smart_plus_reviews) | `GET /apis/v1/ads/tiktok-smart-plus-reviews` |
+| [Delete an ad comment](/api-reference/aisa-ads/delete_aisa_ads_apis_v1_ads_adid_comments_commentid) | `DELETE /apis/v1/ads/{adId}/comments/{commentId}` |
+| [Hide or unhide an ad comment](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_adid_comments_commentid_hide) | `POST /apis/v1/ads/{adId}/comments/{commentId}/hide` |
+| [Reply to an ad comment](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_adid_comments_commentid_reply) | `POST /apis/v1/ads/{adId}/comments/{commentId}/reply` |
+| [Review status of each creative in a TikTok Smart+ ad](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_adid_tiktok_smart_plus_review) | `GET /apis/v1/ads/{adId}/tiktok-smart-plus-review` |
+
+  </Accordion>
+  <Accordion title="LinkedIn Ads (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Replace audience companies](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_audiences_audienceid_companies) | `POST /apis/v1/ads/audiences/{audienceId}/companies` |
+| [Suggested bid and budget bounds](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_targeting_bid_pricing) | `POST /apis/v1/ads/targeting/bid-pricing` |
+| [Forecast ad delivery](/api-reference/aisa-ads/post_aisa_ads_apis_v1_ads_targeting_supply_forecast) | `POST /apis/v1/ads/targeting/supply-forecast` |
+
+  </Accordion>
+  <Accordion title="Reddit Ads (1)">
+
+| Endpoint | Request |
+| --- | --- |
+| [Read a Reddit ad group's targeting and schedule](/api-reference/aisa-ads/get_aisa_ads_apis_v1_ads_ad_sets_adsetid_targeting) | `GET /apis/v1/ads/ad-sets/{adSetId}/targeting` |
+
+  </Accordion>
+</AccordionGroup>
+{/* endpoint-list:end */}

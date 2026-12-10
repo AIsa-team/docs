@@ -12,7 +12,8 @@ import regroup_api_reference
 from api_nav_groups import nav_pages, regroup
 from pull_openapi import generate_pages
 from regroup_api_reference import (regroup_docs, platform_rows, platform_index, index_pages, INDEX_PAGE,
-                                   category_rows, category_cards, card_body, CARDS_START, CARDS_END)
+                                   category_rows, category_cards, card_body, CARDS_START, CARDS_END,
+                                   ENDPOINTS_START, ENDPOINTS_END, overview_pages)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -193,6 +194,77 @@ class AIsaApisGroupTests(unittest.TestCase):
             self.assertEqual(own(nav_pages(home)), own(nav_pages(groups)), language)
             tasks = {page for page in nav_pages(groups) if page.startswith(prefix + 'tasks/')}
             self.assertEqual(set(nav_pages(home['pages'][0])), tasks, language)
+
+
+class AIsaApiOverviewTests(unittest.TestCase):
+    """Each AIsa API group opens with a written overview that ends in a generated endpoint list."""
+    PRODUCTS = {'AIsa Social': 'social', 'AIsa Ads': 'ads', 'AIsa commerce': 'commerce', 'AIsa Trade': 'trade',
+                'AIsa Connect': 'connect', 'AIsa Messaging': 'messaging', 'AIsa Cold Email': 'cold-email'}
+
+    def product_groups(self, language):
+        docs = json.loads((ROOT / 'docs.json').read_text())
+        home = api_groups(docs, language)[1]
+        return {g['group']: g for g in home['pages'] if g['group'] in self.PRODUCTS}
+
+    def test_every_product_group_opens_with_its_overview_in_both_languages(self):
+        for language, prefix in (('en', ''), ('zh', 'zh/')):
+            groups = self.product_groups(language)
+            self.assertEqual(set(groups), set(self.PRODUCTS), language)
+            for name, node in groups.items():
+                page = f'{prefix}aisa-apis/{self.PRODUCTS[name]}'
+                self.assertEqual(node['pages'][0], page)
+                self.assertEqual(nav_pages(node).count(page), 1)
+                text = (ROOT / (page + '.mdx')).read_text()
+                self.assertIn('sidebarTitle: "Overview"' if language == 'en' else 'sidebarTitle: "概览"', text)
+                self.assertEqual(text.count(ENDPOINTS_START), 1, page)
+
+    def test_endpoint_list_links_every_other_page_of_its_group_once(self):
+        for language, prefix in (('en', ''), ('zh', 'zh/')):
+            for name, node in self.product_groups(language).items():
+                text = (ROOT / (node['pages'][0] + '.mdx')).read_text()
+                block = text[text.index(ENDPOINTS_START):text.index(ENDPOINTS_END)]
+                links = [line.split('](/', 1)[1].split(')', 1)[0] for line in block.splitlines() if line.startswith('| [')]
+                self.assertEqual(sorted(links), sorted(nav_pages(node)[1:]), f'{language} {name}')
+                self.assertEqual(block.count('<Accordion '), sum(isinstance(item, dict) for item in node['pages']))
+
+    def test_messaging_and_cold_email_have_task_shaped_subgroups(self):
+        config = api_nav_groups.load(ROOT)
+        order = next(c for c in config['categories'] if c['name'] == 'AIsa APIs')['subgroups']
+        for name in ('AIsa Messaging', 'AIsa Cold Email'):
+            node = self.product_groups('en')[name]
+            self.assertEqual([item['group'] for item in node['pages'] if isinstance(item, dict)], order[name])
+            self.assertEqual([item for item in node['pages'] if isinstance(item, str)], [node['pages'][0]])
+
+    def test_overview_pages_rewrite_only_the_block_of_a_group_whose_first_page_has_one(self):
+        docs = docs_for([{'group': 'AIsa APIs', 'pages': [
+            {'group': 'Product', 'pages': ['product/overview', 'api-reference/p/one',
+                                           {'group': 'Sub', 'pages': ['api-reference/p/two']}]},
+            {'group': 'Plain', 'pages': ['api-reference/p/three']},
+        ]}])
+        zh = api_groups(docs, 'zh')[0]['pages'][0]['pages']
+        zh[0] = 'zh/product/overview'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for language, base in (('en', root), ('zh', root / 'zh')):
+                for slug, title, request in (('one', 'Get one', 'GET /one'), ('two', 'Post | two', 'POST /two/{id}'),
+                                             ('three', 'Three', 'GET /three')):
+                    page = base / 'api-reference/p' / (slug + '.mdx')
+                    page.parent.mkdir(parents=True, exist_ok=True)
+                    page.write_text(f'---\ntitle: "{title}"\nopenapi: "openapi/p.json {request}"\n---\n')
+                (base / 'product').mkdir(parents=True, exist_ok=True)
+                (base / 'product/overview.mdx').write_text(f'Intro.\n\n{ENDPOINTS_START}\nstale\n{ENDPOINTS_END}\n')
+            pages = overview_pages(docs, root)
+        self.assertEqual(set(pages), {'product/overview.mdx', 'zh/product/overview.mdx'})
+        en = pages['product/overview.mdx']
+        self.assertNotIn('stale', en)
+        self.assertTrue(en.startswith('Intro.\n\n' + ENDPOINTS_START))
+        self.assertIn('| [Get one](/api-reference/p/one) | `GET /one` |', en)
+        self.assertIn('<Accordion title="Sub (1)">', en)
+        self.assertIn('| [Post \\| two](/api-reference/p/two) | `POST /two/{id}` |', en)
+        self.assertNotIn('three', en)
+        zh_text = pages['zh/product/overview.mdx']
+        self.assertIn('| 接口 | 请求 |', zh_text)
+        self.assertIn('(/zh/api-reference/p/one)', zh_text)
 
 
 class DataFindabilityTests(unittest.TestCase):

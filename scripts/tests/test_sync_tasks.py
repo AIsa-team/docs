@@ -395,6 +395,37 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sync.release_tasks({sync.TASK_CATALOG: encoded({"schema_version": 1, "tasks": rows})})
 
+    def test_overview_explains_how_to_call_with_one_documented_synchronous_example(self):
+        plain = detail("creators.search")
+        documented = detail("social.get_profile")
+        documented["examples"] = [{"name": "brand", "summary": "A brand's TikTok profile", "input": {"platform": "tiktok"}}]
+        queued = detail("company.enrich")
+        queued["examples"] = [{"name": "queued", "summary": "Queued", "input": {"platform": "instagram"}}]
+        queued["execution_mode"] = "async"
+        for language in sync.LANGUAGES:
+            c = sync.COPY[language]
+            page = sync.overview(tasks(plain, documented, queued), language)
+            self.assertIn(f'sidebarTitle: {json.dumps(c["overview"], ensure_ascii=False)}', page)
+            self.assertIn(c["how"], page)
+            self.assertIn(c["how_more"], page)
+            self.assertLess(page.index(c["how"]), page.index(f'## {c["list"]}'))
+            self.assertIn('curl -X POST "${AISA_API_BASE}/v1/tasks/social.get_profile"', page)
+            self.assertIn("-d '{\"input\": {\"platform\": \"tiktok\"}}'", page)
+            self.assertEqual(page.count("curl -X POST"), 1)
+            self.assertNotIn("https://", page)
+            without = sync.overview(tasks(plain), language)
+            self.assertIn(c["how"], without)
+            self.assertNotIn("curl", without)
+
+    def test_overview_example_quotes_single_quotes_for_the_shell(self):
+        d = detail("social.get_profile")
+        d["request_schema"] = {"type": "object", "properties": {"input": {"type": "object"}}}
+        d["examples"] = [{"name": "quoted", "summary": "Quoted", "input": {"q": "it's"}}]
+        page = sync.overview(tasks(d), "en")
+        line = next(l for l in page.splitlines() if l.startswith("  -d "))
+        self.assertEqual(subprocess.run(["bash", "-c", "printf %s " + line[len("  -d "):]], capture_output=True, text=True, check=True).stdout,
+                         '{"input": {"q": "it\'s"}}')
+
     def test_overview_names_remain_literal_text_inside_one_table_cell(self):
         special = (r'Back\`ticks` [link](https://example.test) ![image](x) *bold* _text_ '
                    r'\{value} <Widget /> | & &#91;literal&#93;')

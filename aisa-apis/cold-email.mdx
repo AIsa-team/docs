@@ -1,0 +1,171 @@
+---
+title: "AIsa Cold Email"
+sidebarTitle: "Overview"
+description: "Send multi-step cold email sequences from sending domains that AIsa buys and warms up for you, review drafts before they go out, and read classified replies."
+---
+
+AIsa Cold Email runs outbound email campaigns for you. You register who sends, AIsa buys and sets up sending domains, and a campaign sends a sequence of up to 6 emails to each recipient. Replies come back with an intent label, so your app or agent can decide the next step.
+
+Use it to reach people who do not know you yet, such as sales leads. To read and answer a mailbox you already own, such as Gmail or Outlook, use [AIsa Messaging](/aisa-apis/messaging). To find leads with verified work emails, use [AIsa Trade](/aisa-apis/trade) or a [Task](/tasks/overview).
+
+## How the objects fit together
+
+| Object | ID | What it is |
+| --- | --- | --- |
+| Sender | `esnd_…` | Who sends: company name, physical address, website and purpose. Every email footer prints them, as commercial email law requires. |
+| Sending domain | `edom_…` | A domain bought for one sender, with its mailboxes. A fully warmed-up domain sends up to 45 emails per day in total. |
+| Campaign | `ecmp_…` | A sequence of up to 6 steps for one sender, with a schedule and a daily limit. |
+| Recipient | `ercp_…` | One person in a campaign, with their progress through the sequence. |
+| Message | `emsg_…` | One outgoing email. A message waiting for your review has the status `pending_approval`. |
+| Reply | `erpl_…` | One email a recipient sent back, with its intent. |
+
+## Workflow
+
+<Steps>
+  <Step title="Register a sender">
+    [Register cold email sender](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_senders) with `company_name`, `address`, `website` and `purpose`. For outreach to the EU, the UK or Canada, add your lawful basis in `regions`. Keep the returned `esnd_…` ID.
+  </Step>
+  <Step title="Get sending domains">
+    Call [Quote or buy sending domains](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_domains) with `confirm: false` to get a quote, then again with `confirm: true` to buy. `count` is 1 to 10 domains, and `max_cost` stops the purchase if the quote is higher. A new domain needs time to warm up before it sends at full volume. Watch it with [Get sending domain](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_domains_id) or the domain events.
+  </Step>
+  <Step title="Create the campaign">
+    [Create cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns) with `sender_id`, `name` and `steps`. Send `dry_run: true` first: AIsa checks the request and returns rendered previews without creating a campaign or sending email.
+  </Step>
+  <Step title="Add recipients">
+    [Add campaign recipients](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_r_edce35) takes up to 1,000 recipients per call. AIsa validates each address and drops addresses on the sender's do-not-contact list.
+  </Step>
+  <Step title="Start">
+    [Start cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_start). The sender needs at least one active sending domain. Use pause, resume and cancel to control a running campaign.
+  </Step>
+  <Step title="Review emails that wait for approval">
+    [List sent or pending emails](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_messages) with `status=pending_approval`. Then edit, approve or decline them. Declining an email also stops its recipient.
+  </Step>
+  <Step title="Handle replies">
+    [List email replies](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_replies) returns each reply with its intent. Filter by `intent` or `since`. To answer, [Send single follow-up email](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_messages) to the `recipient_id`, or to a colleague the recipient referred you to, with `reply_id` and `to`.
+  </Step>
+</Steps>
+
+## Quick start
+
+Set your key once. Every request uses `Authorization: Bearer $AISA_API_KEY`.
+
+```bash
+export AISA_API_KEY=YOUR_AISA_API_KEY
+```
+
+1. Register a sender:
+
+```bash
+curl -X POST "https://api.aisa.one/apis/v1/email/senders" \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "company_name": "Acme Robotics",
+    "address": "100 Market Street, San Francisco, CA 94105, USA",
+    "website": "https://acme-robotics.example",
+    "purpose": "Introduce our warehouse robots to logistics managers"
+  }'
+```
+
+2. Get a quote for one sending domain. Nothing is bought while `confirm` is `false`:
+
+```bash
+curl -X POST "https://api.aisa.one/apis/v1/email/domains" \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"sender_id": "esnd_...", "count": 1, "confirm": false}'
+```
+
+3. To buy, send the same request with `"confirm": true` and a `max_cost` that is not lower than the quote.
+
+4. Check the campaign before you create it. Send your `steps` (and, if you like, `recipients`) with `"dry_run": true`, and read the rendered previews in the answer.
+
+<Note>
+The published schema does not list the fields of a step or a recipient object yet. Use `dry_run: true` to validate your body: an invalid body is refused, and a valid one returns previews without sending.
+</Note>
+
+## Good to know
+
+- **Events.** [List cold email events](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_events) returns replies, bounces, domain readiness and renewals, and campaign status changes, oldest first. Poll it with `cursor` or `since`.
+- **Do-not-contact list.** [Add email suppressions](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_suppressions) blocks up to 1,000 addresses and 100 domains per call for one sender. To stop one recipient without blocking the address, use [Stop campaign recipient](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_recipients_id_stop).
+- **Domain renewal.** A domain renews from your AIsa balance. To end it, use [Cancel sending domain renewal](/api-reference/aisa-cold-email/delete_aisa_cold_email_apis_v1_email_domains_id). The domain page shows the renewal state and the payment deadline.
+- **Billing.** Prices are not listed in these docs. Each endpoint page shows how it is charged. See [Billing & Credits](/guides/pricing).
+
+## All endpoints
+
+{/* endpoint-list:start (generated by scripts/regroup_api_reference.py from docs.json; do not edit) */}
+<AccordionGroup>
+  <Accordion title="Senders (4)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List cold email senders](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_senders) | `GET /apis/v1/email/senders` |
+| [Register cold email sender](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_senders) | `POST /apis/v1/email/senders` |
+| [Get cold email sender](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_senders_id) | `GET /apis/v1/email/senders/{id}` |
+| [Update cold email sender](/api-reference/aisa-cold-email/patch_aisa_cold_email_apis_v1_email_senders_id) | `PATCH /apis/v1/email/senders/{id}` |
+
+  </Accordion>
+  <Accordion title="Sending domains (4)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List sending domains](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_domains) | `GET /apis/v1/email/domains` |
+| [Quote or buy sending domains](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_domains) | `POST /apis/v1/email/domains` |
+| [Cancel sending domain renewal](/api-reference/aisa-cold-email/delete_aisa_cold_email_apis_v1_email_domains_id) | `DELETE /apis/v1/email/domains/{id}` |
+| [Get sending domain](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_domains_id) | `GET /apis/v1/email/domains/{id}` |
+
+  </Accordion>
+  <Accordion title="Email campaigns (8)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List cold email campaigns](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_campaigns) | `GET /apis/v1/email/campaigns` |
+| [Create cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns) | `POST /apis/v1/email/campaigns` |
+| [Get cold email campaign](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_campaigns_id) | `GET /apis/v1/email/campaigns/{id}` |
+| [Update cold email campaign](/api-reference/aisa-cold-email/patch_aisa_cold_email_apis_v1_email_campaigns_id) | `PATCH /apis/v1/email/campaigns/{id}` |
+| [Cancel cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_cancel) | `POST /apis/v1/email/campaigns/{id}/cancel` |
+| [Pause cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_pause) | `POST /apis/v1/email/campaigns/{id}/pause` |
+| [Resume cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_resume) | `POST /apis/v1/email/campaigns/{id}/resume` |
+| [Start cold email campaign](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_start) | `POST /apis/v1/email/campaigns/{id}/start` |
+
+  </Accordion>
+  <Accordion title="Recipients (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List campaign recipients](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_campaigns_id_re_edce35) | `GET /apis/v1/email/campaigns/{id}/recipients` |
+| [Add campaign recipients](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_campaigns_id_r_edce35) | `POST /apis/v1/email/campaigns/{id}/recipients` |
+| [Stop campaign recipient](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_recipients_id_stop) | `POST /apis/v1/email/recipients/{id}/stop` |
+
+  </Accordion>
+  <Accordion title="Outgoing emails (5)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List sent or pending emails](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_messages) | `GET /apis/v1/email/messages` |
+| [Send single follow-up email](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_messages) | `POST /apis/v1/email/messages` |
+| [Approve pending emails](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_messages_approve) | `POST /apis/v1/email/messages/approve` |
+| [Decline pending emails](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_messages_decline) | `POST /apis/v1/email/messages/decline` |
+| [Edit pending email](/api-reference/aisa-cold-email/patch_aisa_cold_email_apis_v1_email_messages_id) | `PATCH /apis/v1/email/messages/{id}` |
+
+  </Accordion>
+  <Accordion title="Replies & events (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List cold email events](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_events) | `GET /apis/v1/email/events` |
+| [List email replies](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_replies) | `GET /apis/v1/email/replies` |
+| [Get email reply](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_replies_id) | `GET /apis/v1/email/replies/{id}` |
+
+  </Accordion>
+  <Accordion title="Do-not-contact list (3)">
+
+| Endpoint | Request |
+| --- | --- |
+| [List email suppressions](/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_suppressions) | `GET /apis/v1/email/suppressions` |
+| [Add email suppressions](/api-reference/aisa-cold-email/post_aisa_cold_email_apis_v1_email_suppressions) | `POST /apis/v1/email/suppressions` |
+| [Remove email suppression](/api-reference/aisa-cold-email/delete_aisa_cold_email_apis_v1_email_suppressions_id) | `DELETE /apis/v1/email/suppressions/{id}` |
+
+  </Accordion>
+</AccordionGroup>
+{/* endpoint-list:end */}

@@ -37,6 +37,9 @@ COPY = {
         "async_flow": "## Submit and poll an asynchronous Task\n\n1. Send `POST {path}` with a unique `{idempotency_header}`. To repeat the same submission, reuse the same key and body. HTTP `{submit_status}` returns a Job. Save its `id` and the relative URL in `{poll_location_header}`.\n2. Wait the number of seconds in `{poll_interval_header}`, then call `GET {get_path}` with the same API key, replacing `{{job_id}}` with the returned `id`. You can use the `{poll_location_header}` URL directly with the API origin. Keep polling while `status` is `queued`, `running`, or `settling`.\n3. Stop at `completed`, `failed`, or `cancelled`. For `completed`, read `output`. An `output.status` of `not_found` is a normal empty result. For `failed`, read `error.code`, `error.retryable`, and `error.retry_hint`.\n",
         "commerce": "Commerce", "social": "Social", "creators": "Creators", "people": "People",
         "seo": "SEO", "geo": "GEO (AI visibility)",
+        "how": "## How to call a Task\n\nEvery Task is called the same way:\n\n1. Pick a Task from the list below and open its page. The request panel shows its `input` fields and the server URL. Set `AISA_API_BASE` to that URL.\n2. Send `POST /v1/tasks/{task_id}` with the input inside `{\"input\": {...}}`. Add an `Idempotency-Key`. To retry, reuse the same key and body.\n3. Read `status`. `found` and `partial` return data in `result`, and `meta.missing_fields` names each field that no source returned, with a reason. `not_found` is a normal empty result, not an error.\n",
+        "how_example": "For example, this request calls `{task_id}`: {summary}.",
+        "how_more": "To see the price first, send the same request with `X-AISA-Cost-Mode: quote`. AIsa returns a quote and runs nothing. `X-AISA-Max-Price-USD` caps the price of a run. A few Tasks run as jobs; their page shows how to submit one and poll it. When a Task and an AIsa API do the same job, use the Task. See [Why Tasks come first](/resources/data-apis#why-tasks-come-first).",
     },
     "zh": {
         "group": "任务", "tab": "API 参考", "overview": "概览", "home": "AIsa 自有 API",
@@ -51,6 +54,9 @@ COPY = {
         "async_flow": "## 异步提交与结果查询\n\n1. 发送 `POST {path}`，并提供唯一的 `{idempotency_header}`。重发同一笔请求时复用原键和请求体。返回 HTTP `{submit_status}` 表示已受理，请保存任务 `id` 和 `{poll_location_header}` 中的相对地址。\n2. 按 `{poll_interval_header}` 返回的秒数等待，再用同一个 API key 请求 `GET {get_path}`，将 `{{job_id}}` 替换为返回的 `id`。也可以将 `{poll_location_header}` 直接拼到 API 域名后查询。`status` 为 `queued`、`running` 或 `settling` 时继续轮询。\n3. `status` 为 `completed`、`failed` 或 `cancelled` 时停止。`completed` 时读取 `output`，其中 `output.status` 为 `not_found` 表示正常查空。`failed` 时查看 `error.code`、`error.retryable` 和 `error.retry_hint`。\n",
         "commerce": "电商", "social": "社媒", "creators": "达人", "people": "人物与联系",
         "seo": "SEO", "geo": "GEO（AI 可见度）",
+        "how": "## 如何调用任务\n\n所有任务的调用方式都一样：\n\n1. 在下方列表中选一个任务，打开它的页面。请求面板列出 `input` 字段和服务器 URL。把 `AISA_API_BASE` 设为这个 URL。\n2. 发送 `POST /v1/tasks/{task_id}`，把输入放在 `{\"input\": {...}}` 里，并带上 `Idempotency-Key`。重试时复用同一个 key 和请求体。\n3. 查看 `status`。`found` 和 `partial` 的数据在 `result` 里，`meta.missing_fields` 列出没有数据源返回的字段及原因。`not_found` 是正常查空，不是错误。\n",
+        "how_example": "例如，下面的请求调用 `{task_id}`：{summary}。",
+        "how_more": "想先看价格，就在同一个请求上加 `X-AISA-Cost-Mode: quote`：AIsa 只返回报价，不执行。`X-AISA-Max-Price-USD` 设置单次执行的价格上限。少数任务以异步作业运行，页面上写明如何提交和轮询。任务和 AIsa API 能做同一件事时，用任务。详见[为什么先用任务](/zh/resources/data-apis#为什么先用任务)。",
     },
 }
 # GEO Tasks (what AI assistants and AI apps answer, cite and recommend) keep
@@ -369,9 +375,39 @@ def task_page(detail: dict, language: str) -> str:
     return front + f'\n{flow}{c["contract"]}\n\n' + examples_markdown(detail, language) + f'## {c["billing"]}\n\n' + pricing_markdown(detail, language) + "\n" + c["price"] + "\n\n" + c["retry"] + "\n"
 
 
+# The overview's example call uses the first of these Tasks that has a
+# documented example, else the first synchronous Task that has one.
+QUICKSTART_TASKS = ("company.enrich", "social.get_profile")
+
+
+def quickstart(tasks: list[dict], language: str) -> str:
+    """How to call any Task, with one runnable request when the release documents one."""
+    c = COPY[language]
+    details = [task[language] for task in tasks if task[language].get("execution_mode") != "async"]
+    rank = {task_id: i for i, task_id in enumerate(QUICKSTART_TASKS)}
+    details.sort(key=lambda d: (rank.get(d["task_id"], len(rank)), d["task_id"]))
+    parts = [c["how"]]
+    for d in details:
+        documented = examples(d)
+        if not documented:
+            continue
+        body = json.dumps(documented[0]["body"], ensure_ascii=False).replace("'", "'\\''")
+        if "```" in body:
+            raise ValueError(f'{d["task_id"]}: example cannot be fenced')
+        parts.append(c["how_example"].format(task_id=d["task_id"], summary=safe(documented[0]["summary"])) + "\n")
+        parts.append(f'```bash\ncurl -X POST "${{AISA_API_BASE}}{d["path"]}" \\\n'
+                     f'  -H "Authorization: Bearer $AISA_API_KEY" \\\n'
+                     f'  -H "Content-Type: application/json" \\\n'
+                     f'  -H "Idempotency-Key: my-first-task-001" \\\n'
+                     f"  -d '{body}'\n```\n")
+        break
+    parts.append(c["how_more"] + "\n")
+    return "\n".join(parts)
+
+
 def overview(tasks: list[dict], language: str) -> str:
     c = COPY[language]
-    lines = ["---", "title: " + json.dumps(c["group"], ensure_ascii=False), "---", "", c["intro"], "", f'## {c["list"]}', "", f'| {c["task"]} | {c["description"]} |', '| --- | --- |']
+    lines = ["---", "title: " + json.dumps(c["group"], ensure_ascii=False), "sidebarTitle: " + json.dumps(c["overview"], ensure_ascii=False), "---", "", c["intro"], "", quickstart(tasks, language), f'## {c["list"]}', "", f'| {c["task"]} | {c["description"]} |', '| --- | --- |']
     for task in tasks:
         d = task[language]
         name = re.sub(r"[\r\n]+", " ", d["name"])
