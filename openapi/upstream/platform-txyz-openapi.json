@@ -14,7 +14,7 @@
       "kind": "manual",
       "url": "https://github.com/AIsa-team/docs/blob/7783840e4710bb00886143feab84606f8aaea67c/openapi/platform-txyz-openapi.json",
       "fetched_at": "2026-09-29T21:25:55+08:00",
-      "content_hash": "sha256:344cbd3ae2de5312a40328dadd67b2a426a96be33f21a6eb7782bf330d28aba7",
+      "content_hash": "sha256:bddb561f0bca2660c4acc34f8018cd26db6cc45f017b69f9a718ec1dc280a112",
       "converter": "scripts/import_existing_contracts.py@1",
       "path_space": "public",
       "owner": "AIsa-team/docs",
@@ -38,7 +38,7 @@
           "cost_tier": "low"
         },
         "summary": "Smart search combining web and academic results",
-        "description": "Search the web and academic sources together, for questions that straddle both. ⚠️ Parameters go in the **query string**: `query` (required), `max_num_results`, `as_ylo`/`as_yhi`. Returns a search `id` and `results[]`; **the entry shape varies by source** — every result has `title`, `link` and `snippet`, and academic ones additionally carry `authors` and `number_of_citations`, so treat those two as optional rather than assuming they are there. Measured at about 3 seconds. Use it when you do not know in advance which kind of source will answer. When you do, `post_scholar_search_web` or `post_scholar_search_scholar` is more predictable. Keep the `id` for `post_scholar_search_explain`.",
+        "description": "Run a combined web and academic literature search using query string parameters (query, optional max_num_results, and publication year bounds as_ylo and as_yhi). Returns a search id and results with title, link, snippet, plus authors and number_of_citations for academic items.",
         "operationId": "post_scholar_search_mixed",
         "tags": [
           "Search",
@@ -129,7 +129,7 @@
           "cost_tier": "low"
         },
         "summary": "Search the web",
-        "description": "Search the open web and get back a lean result list. ⚠️ Despite being a POST, parameters go in the **query string** — `query` (required), `max_num_results` (default 10, max 100), and `as_ylo`/`as_yhi` for a year range. A JSON body is not accepted. Returns a search `id` and `results[]` carrying only `title`, `link` and `snippet`. Measured at about 4 seconds for a roughly 600-byte response. Its virtue is how little it returns, which suits an agent that only needs to know what exists. It gives you no page text — if you need the content, `post_tavily_search` returns it in the same call. Keep the `id`: it is what `post_scholar_search_explain` needs.",
+        "description": "Search the open web using query string parameters (query, optional max_num_results, and year bounds as_ylo and as_yhi) without a JSON request body. Returns a search id and a compact list of results with title, link, and snippet.",
         "operationId": "post_scholar_search_web",
         "tags": [
           "Search",
@@ -220,7 +220,7 @@
           "cost_tier": "low"
         },
         "summary": "Search academic papers",
-        "description": "Search academic literature. ⚠️ Parameters go in the **query string**, not a body: `query` (required), `max_num_results`, and `as_ylo`/`as_yhi` to bound publication years. Returns a search `id` and `results[]` with `title`, `link`, `snippet`, `authors` and `number_of_citations` — that last field is what a general web search cannot give you. Measured at under 2 seconds. Use it when the question calls for peer-reviewed sources or when citation counts matter. For current events and product pages a general engine is better: `post_tavily_search`. To cover both at once, `post_scholar_search_mixed`. Keep the `id` for `post_scholar_search_explain`.",
+        "description": "Search peer-reviewed academic papers using query string parameters (query, optional max_num_results, and publication year bounds as_ylo and as_yhi). Returns a search id and results containing title, link, snippet, authors, and number_of_citations.",
         "operationId": "post_scholar_search_scholar",
         "tags": [
           "Search",
@@ -311,7 +311,7 @@
           "cost_tier": "low"
         },
         "summary": "Explain search results",
-        "description": "Explain a result set you already fetched. Unlike the three search endpoints this one takes a **JSON body**: `search_id` (required — the `id` returned by `post_scholar_search_web`, `post_scholar_search_scholar` or `post_scholar_search_mixed`), plus `detail_level` (BRIEF / MODERATE / DETAILED), `language`, and `response_mode`. ⚠️ Use `response_mode: NON_STREAMING`. It returns `{\"message\": \"…\"}` as JSON, measured at about 2 KB. The COMPLETE and INCREMENTAL modes emit server-sent events in which **each event repeats the whole answer so far** — the identical explanation measured 177 KB that way, roughly 90 times larger, and a tool call cannot consume a stream incrementally anyway. It only ever explains an existing search; it cannot run one.",
+        "description": "Generate a synthesized explanation for a previously executed search using its search_id in the JSON request body. Supports detail_level (BRIEF, MODERATE, or DETAILED), language, and response_mode (use NON_STREAMING for a single JSON response).",
         "operationId": "post_scholar_search_explain",
         "tags": [
           "Search",

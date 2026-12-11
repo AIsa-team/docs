@@ -8,6 +8,7 @@ from compose_openapi import compose
 from runtime_registry import public_mirror_index
 from test_runtime_contracts import facts, operation
 from apollo_source_history import undo_query_array_amendment
+from test_batch2_prose_quality import undo_batch2_prose_amendment
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -18,6 +19,7 @@ class ApolloQueryArrayTests(unittest.TestCase):
         source = doc['info'].pop('x-aisa-source')
         review = json.loads((ROOT / 'docs/current-source-review-20261017/apollo-query-arrays-review.json').read_text())
         self.assertEqual(len(review['edits']), 3)
+        source = undo_batch2_prose_amendment(self, ROOT, doc, source, 'openapi/upstream/apollo.json')
         undo_query_array_amendment(self, ROOT, doc, source)
         for key in ('kind', 'url', 'fetched_at', 'owner', 'refresh_policy', 'review_period_days', 'policy_revision'):
             self.assertEqual(source[key], review['prior_source'][key])

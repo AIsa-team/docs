@@ -8,6 +8,7 @@ from compose_openapi import compose, digest
 from runtime_registry import public_mirror_index
 from test_runtime_contracts import facts, operation
 from apollo_source_history import undo_object_body_amendment
+from test_batch2_prose_quality import undo_batch2_prose_amendment
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,6 +21,7 @@ class ApolloObjectBodyTests(unittest.TestCase):
         for key in ('kind', 'url', 'fetched_at', 'owner', 'refresh_policy', 'review_period_days', 'policy_revision'):
             self.assertEqual(source[key], review['prior_source'][key])
         self.assertEqual(len({e['operation_id'] for e in review['edits']}), 14)
+        source = undo_batch2_prose_amendment(self, ROOT, doc, source, review['source_file'])
         undo_object_body_amendment(self, ROOT, doc, source)
 
     def test_array_and_object_inputs_survive_normal_composition(self):
