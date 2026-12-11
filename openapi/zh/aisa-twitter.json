@@ -68,7 +68,7 @@
     ],
     "x-aisa-document": {
       "composer_version": "31",
-      "document_hash": "sha256:848ec214d0b7f5145ba98389e3aa830a8dc2a23d8731b24a02f5ae0e9d6e5292",
+      "document_hash": "sha256:18f3b3d83c2b89f861b2ecb1db8e18cccd9e3ef963fb163710863542f894fe3c",
       "facts_hash": "bea0619042f0d0d5afd61d01816eb02facc2064e9ce60688a350cadc1f65117a",
       "generator_version": "3",
       "protocol_version": "1",
@@ -90,7 +90,7 @@
   "paths": {
     "/apis/v1/twitter/auth_twitter": {
       "post": {
-        "description": "Start the OAuth flow that links a user's X/Twitter account to the AIsa API key on the request. Call this once per source user. AIsa returns an authorization URL — the user opens it in a browser, approves the requested scopes, and X redirects back to AIsa's fixed callback. AIsa stores the resulting session against your API key, and every subsequent Twitter write call (e.g., `POST /twitter/follow_twitter`) uses that session automatically.\n\nThe returned `auth_url` is short-lived; generate a fresh one every time the user needs to (re-)link.\n\n默认价格配置",
+        "description": "Initiate an X/Twitter OAuth authorization flow and return a short-lived `auth_url` for the user to approve requested scopes. Once authorized, the linked session is reused automatically by subsequent Twitter write actions.\n\n默认价格配置",
         "operationId": "authTwitterUser",
         "requestBody": {
           "content": {
@@ -106,7 +106,7 @@
               "schema": {
                 "properties": {
                   "aisa_api_key": {
-                    "description": "Your AIsa API key (the `sk-aisa-...` value). REQUIRED in the JSON body in addition to the `Authorization: Bearer` header — the OAuth session is bound to this key. Sending only the header returns HTTP 422; sending only the body returns 404.",
+                    "description": "Caller bearer credential (`sk-aisa-...`) required in the JSON request body in addition to the `Authorization: Bearer` header so the resulting X/Twitter OAuth session is bound to the caller.",
                     "type": "string"
                   },
                   "scopes": {
@@ -210,7 +210,7 @@
           "content_hash": "sha256:d15181c8ed5401f11986eccf0af7bdc6f00112525fb33221644d7ad9962fe9ee",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+            "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
             "converter": "scripts/import_existing_contracts.py@1",
             "fetched_at": "2026-09-29T21:25:55+08:00",
             "kind": "manual",
@@ -233,7 +233,7 @@
           "path": "/apis/v1/twitter/auth_twitter"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+          "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
           "converter": "scripts/import_existing_contracts.py@1",
           "fetched_at": "2026-09-29T21:25:55+08:00",
           "kind": "manual",
@@ -258,6 +258,7 @@
     },
     "/apis/v1/twitter/delete_twitter": {
       "post": {
+        "description": "Permanently delete a specified tweet (`tweet_id`) on behalf of the authorized X/Twitter account bound to the supplied caller token (`aisa_api_key`).",
         "operationId": "any_aisa_twitter_apis_v1_twitter_delete_twitter",
         "requestBody": {
           "content": {
@@ -371,7 +372,7 @@
           "content_hash": "sha256:ceb00d7daef54bfee7ee74b3f14ce581f3ea92eb5631594e80cbafd3cb2c09c8",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:7773cb5df79a9e270b725d7868f1f07c2bb511b882f9df0147caa3adfe9dcf5c",
+            "content_hash": "sha256:222fc6311ed2404aea5467914beaec0bd4a9dc3dfba13d541f7070d98d694668",
             "converter": "scripts/wrapper_twitter_reference.py@3",
             "fetched_at": "2026-10-09T03:20:49.419328+00:00",
             "kind": "provider_openapi",
@@ -405,7 +406,7 @@
           "path": "/apis/v1/twitter/delete_twitter"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:7773cb5df79a9e270b725d7868f1f07c2bb511b882f9df0147caa3adfe9dcf5c",
+          "content_hash": "sha256:222fc6311ed2404aea5467914beaec0bd4a9dc3dfba13d541f7070d98d694668",
           "converter": "scripts/wrapper_twitter_reference.py@3",
           "fetched_at": "2026-10-09T03:20:49.419328+00:00",
           "kind": "provider_openapi",
@@ -429,13 +430,12 @@
         },
         "x-aisa-status": "disabled",
         "x-aisa-upstream-path": "/delete_twitter",
-        "x-aisa-validation": "provider",
-        "description": ""
+        "x-aisa-validation": "provider"
       }
     },
     "/apis/v1/twitter/follow_twitter": {
       "post": {
-        "description": "使已认证的源用户在 X/Twitter 上关注指定的目标用户。此操作映射[官方 X v2 `POST /2/users/{id}/following` 端点](https://docs.x.com/x-api/users/follow-user)，并通过 AIsa 网关路由。\n\n**身份认证。**这是一项写入操作，需要源用户的 OAuth 会话，并将其关联到您的 AIsa API 密钥。调用 `POST /apis/v1/twitter/auth_twitter` 一次即可关联您的 X 账户——之后，AIsa 会自动为使用您的密钥发送的每个写入请求使用该会话。\n\n**权限范围。**底层 X 会话必须具有 `follows.write`、`tweet.read` 和 `users.read`。",
+        "description": "Follow a target X/Twitter user (`target_user_id`) on behalf of the linked OAuth account (mirroring X v2 `POST /2/users/{id}/following`). Requires an active session linked via `/twitter/auth_twitter` with `follows.write`, `tweet.read`, and `users.read` scopes.",
         "operationId": "followTwitterUser",
         "requestBody": {
           "content": {
@@ -542,7 +542,7 @@
           "content_hash": "sha256:5dbcf0479b1a98eedc56be5743e32861e896a403de07df6fe64d7ae4edcbcd10",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+            "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
             "converter": "scripts/import_existing_contracts.py@1",
             "fetched_at": "2026-09-29T21:25:55+08:00",
             "kind": "manual",
@@ -565,7 +565,7 @@
           "path": "/apis/v1/twitter/follow_twitter"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+          "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
           "converter": "scripts/import_existing_contracts.py@1",
           "fetched_at": "2026-09-29T21:25:55+08:00",
           "kind": "manual",
@@ -590,7 +590,7 @@
     },
     "/apis/v1/twitter/like_twitter": {
       "post": {
-        "description": "代表已认证的源用户点赞推文。此接口映射[官方 X v2 `POST /2/users/{id}/likes` 端点](https://docs.x.com/x-api/users/like-post)，并通过 AIsa 网关路由。\n\n**身份验证。**需要源用户的 OAuth 会话，并将其关联到您的 AIsa API 密钥。通过 `POST /apis/v1/twitter/auth_twitter` 关联一次账户即可。\n\n**权限范围。**底层 X 会话必须具有 `like.write`、`tweet.read` 和 `users.read` 权限。\n\n点赞已点赞的推文不会执行任何操作，但仍会返回 `200` 和 `liked: true`。",
+        "description": "Like a specified tweet (`tweet_id`) on behalf of the linked X/Twitter account (mirroring X v2 `POST /2/users/{id}/likes`). Requires `like.write`, `tweet.read`, and `users.read` scopes; liking an already-liked tweet is an idempotent no-op.",
         "operationId": "likeTwitter",
         "requestBody": {
           "content": {
@@ -692,7 +692,7 @@
           "content_hash": "sha256:cff3e9cc2594065e99166601d9b244af882d345ea64b1041b96707365ca0a9ba",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+            "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
             "converter": "scripts/import_existing_contracts.py@1",
             "fetched_at": "2026-09-29T21:25:55+08:00",
             "kind": "manual",
@@ -715,7 +715,7 @@
           "path": "/apis/v1/twitter/like_twitter"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+          "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
           "converter": "scripts/import_existing_contracts.py@1",
           "fetched_at": "2026-09-29T21:25:55+08:00",
           "kind": "manual",
@@ -740,7 +740,7 @@
     },
     "/apis/v1/twitter/post_twitter": {
       "post": {
-        "description": "代表已认证的源用户发布新推文，或编辑现有推文。此接口镜像[官方 X v2 `POST /2/tweets` 端点](https://docs.x.com/x-api/posts/create-post)，并通过 AIsa 网关路由。\n\n**身份验证。**需要源用户的 OAuth 会话，并将其关联到你的 AIsa API 密钥。通过 `POST /apis/v1/twitter/auth_twitter` 完成一次账户关联。\n\n**权限范围。**底层 X 会话必须具有 `tweet.read`、`tweet.write` 和 `users.read` 权限。\n\n**互斥字段。**`media`、`poll`、`quote_tweet_id` 和 `card_uri` 不能在同一请求中组合使用。最多只能设置其中一个字段。",
+        "description": "Publish a new tweet or edit an existing tweet on behalf of the linked X/Twitter account (mirroring X v2 `POST /2/tweets`). Requires `tweet.read`, `tweet.write`, and `users.read` scopes; `media`, `poll`, `quote_tweet_id`, and `card_uri` are mutually exclusive.",
         "operationId": "postTwitter",
         "requestBody": {
           "content": {
@@ -3023,7 +3023,7 @@
     },
     "/apis/v1/twitter/unfollow_twitter": {
       "post": {
-        "description": "使已认证的源用户在 X/Twitter 上取消关注指定的目标用户。此操作对应[官方 X v2 `DELETE /2/users/{source_user_id}/following/{target_user_id}` 端点](https://docs.x.com/x-api/users/unfollow-user)，并通过 AIsa 网关路由。为与其他 AIsa Twitter 写入操作保持一致，此处使用 POST（而非 DELETE）。\n\n**身份验证。**需要源用户的 OAuth 会话，并将其关联到您的 AIsa API 密钥。通过 `POST /apis/v1/twitter/auth_twitter` 关联一次账户即可。\n\n**权限范围。**底层 X 会话必须具有 `follows.write`、`tweet.read` 和 `users.read` 权限。\n\n取消关注您当前并未关注的用户不会执行任何操作，但仍会返回 `200`，其中 `following: false`。",
+        "description": "Unfollow a target X/Twitter user (`target_user_id`) on behalf of the linked account via POST. Requires `follows.write`, `tweet.read`, and `users.read` scopes; unfollowing a user not currently followed is an idempotent no-op.",
         "operationId": "unfollowTwitterUser",
         "requestBody": {
           "content": {
@@ -3125,7 +3125,7 @@
           "content_hash": "sha256:4827af0a4891cdb667acc6abb03fef819bbbdb2d0d1e3eeed1d270c46c6af6b5",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+            "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
             "converter": "scripts/import_existing_contracts.py@1",
             "fetched_at": "2026-09-29T21:25:55+08:00",
             "kind": "manual",
@@ -3148,7 +3148,7 @@
           "path": "/apis/v1/twitter/unfollow_twitter"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+          "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
           "converter": "scripts/import_existing_contracts.py@1",
           "fetched_at": "2026-09-29T21:25:55+08:00",
           "kind": "manual",
@@ -3173,7 +3173,7 @@
     },
     "/apis/v1/twitter/unlike_twitter": {
       "post": {
-        "description": "移除源用户对推文的点赞。对应[官方 X v2 `DELETE /2/users/{id}/likes/{tweet_id}` 端点](https://docs.x.com/x-api/users/unlike-post)，并通过 AIsa 网关路由。为与其他 AIsa Twitter 写入操作保持一致，此操作使用 POST（而非 DELETE）。\n\n**身份验证。**需要源用户的 OAuth 会话，并将其关联到你的 AIsa API 密钥。通过 `POST /apis/v1/twitter/auth_twitter` 关联一次账户即可。\n\n**权限范围。**底层 X 会话必须具有 `like.write`、`tweet.read` 和 `users.read`。\n\n如果源用户未点赞该推文，取消点赞操作不会产生任何影响，但仍会返回 `200`，其中 `liked: false`。",
+        "description": "Remove a like from a specified tweet (`tweet_id`) on behalf of the linked X/Twitter account via POST. Requires `like.write`, `tweet.read`, and `users.read` scopes; unliking a tweet not currently liked is an idempotent no-op.",
         "operationId": "unlikeTwitter",
         "requestBody": {
           "content": {
@@ -3275,7 +3275,7 @@
           "content_hash": "sha256:a414430182f3db999b60150bb8acf55cc5419e11edc5400c7fc7dc7c779bc262",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+            "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
             "converter": "scripts/import_existing_contracts.py@1",
             "fetched_at": "2026-09-29T21:25:55+08:00",
             "kind": "manual",
@@ -3298,7 +3298,7 @@
           "path": "/apis/v1/twitter/unlike_twitter"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+          "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
           "converter": "scripts/import_existing_contracts.py@1",
           "fetched_at": "2026-09-29T21:25:55+08:00",
           "kind": "manual",
@@ -3323,7 +3323,7 @@
     },
     "/apis/v1/twitter/upload_media": {
       "post": {
-        "description": "Upload a single image, GIF, or video and receive a `media_id` you can attach to a tweet via [`post_twitter`](/api-reference/twitter/post_twitter-post-twitter) (`media.media_ids`). Routed through the AIsa gateway at `https://api.aisa.one/apis/v1/twitter/upload_media`.\n\n**Content type — `multipart/form-data` only.** Send the file as a multipart form part. **Do not send a JSON body** — a JSON request is rejected with `400 \"upload_media requires multipart/form-data with a single media file field\"`.\n\n**Two-step media flow.**\n1. `POST /apis/v1/twitter/upload_media` with the file → returns `media_id`.\n2. `POST /apis/v1/twitter/post_twitter` with `{ \"media\": { \"media_ids\": [\"<media_id>\"] } }`.\n\nAlternatively, `post_twitter` accepts inline file parts via `media_files` in a single multipart request, skipping this pre-upload step.\n\n**Authentication.** Requires an OAuth session for the source user, attached to your AIsa API key. Link the account once via [`POST /apis/v1/twitter/auth_twitter`](/api-reference/twitter/post_twitter-auth-twitter).\n\n**Scopes.** The underlying X session must hold `media.write` (plus `tweet.read`, `users.read`).\n\nMedia upload is a prerequisite step and is not separately metered — you are billed when you publish the tweet via `post_twitter`.\n\nUploads media files such as images or videos to be used in tweets or profiles.",
+        "description": "Pre-upload a single image, GIF, or video as `multipart/form-data` (JSON bodies are rejected with HTTP 400) to obtain a `media_id` for `post_twitter`. Requires a linked X session with `media.write`, `tweet.read`, and `users.read` scopes.\n\nUploads media files such as images or videos to be used in tweets or profiles.",
         "operationId": "uploadTwitterMedia",
         "requestBody": {
           "content": {
@@ -3424,7 +3424,7 @@
           "content_hash": "sha256:ce325c34ada803213fbfa40ff5c2f4db3342fe2a80c27438d4d35dc969c262a9",
           "kind": "upstream_success_contract",
           "source": {
-            "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+            "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
             "converter": "scripts/import_existing_contracts.py@1",
             "fetched_at": "2026-09-29T21:25:55+08:00",
             "kind": "manual",
@@ -3447,7 +3447,7 @@
           "path": "/apis/v1/twitter/upload_media"
         },
         "x-aisa-source": {
-          "content_hash": "sha256:38fc015ce92f044cd138f65fa0639cc658bd6f92c94a1275ee2881c0e0572e55",
+          "content_hash": "sha256:0b9f3aa9cb785e962c0de8e787c9ebfbfe7ffac67478bf955bfdd305b315c7e7",
           "converter": "scripts/import_existing_contracts.py@1",
           "fetched_at": "2026-09-29T21:25:55+08:00",
           "kind": "manual",

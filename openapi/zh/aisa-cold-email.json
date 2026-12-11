@@ -32,7 +32,7 @@
           }
         },
         "x-aisa-document": {
-          "facts_hash": "00f1fdba512e8f7ead781f69c0966779bad16e8b2d39453077ce41977c4e321b",
+          "facts_hash": "ef0a2237ff2d579483796160d73db94254eb3c0ce907adde5f0efa3c31cefa24",
           "generator_version": "3",
           "protocol_version": "1",
           "schema_version": "1"
@@ -50,8 +50,8 @@
     "x-aisa-configured-paths": [],
     "x-aisa-document": {
       "composer_version": "31",
-      "document_hash": "sha256:19f4c3d23bed27f0de09a214335f6397da8656c731e58422ea046a227a2b513e",
-      "facts_hash": "00f1fdba512e8f7ead781f69c0966779bad16e8b2d39453077ce41977c4e321b",
+      "document_hash": "sha256:92cfdb3185b16e62093c2807c868c730b94b184591a946cb3b00f4bc0267cf7b",
+      "facts_hash": "ef0a2237ff2d579483796160d73db94254eb3c0ce907adde5f0efa3c31cefa24",
       "generator_version": "3",
       "protocol_version": "1",
       "response_pending": [],
@@ -449,13 +449,67 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "approval": "first_email",
+                "daily_limit": 30,
+                "name": "US importers, December",
+                "recipients": [
+                  {
+                    "company": "Harborline Imports",
+                    "country": "US",
+                    "email": "dana@harborline.example",
+                    "first_name": "Dana",
+                    "metadata": {
+                      "customer_id": "c_812"
+                    },
+                    "variables": {
+                      "product": "mesh chairs"
+                    }
+                  }
+                ],
+                "schedule": {
+                  "days": [
+                    "mon",
+                    "tue",
+                    "wed",
+                    "thu",
+                    "fri"
+                  ],
+                  "end_hour": 17,
+                  "start_hour": 9,
+                  "timezone": "America/New_York"
+                },
+                "sender_id": "esnd_0000000000000000000001",
+                "start": false,
+                "steps": [
+                  {
+                    "body": "Hi {{first_name|there}},\n\nWe make mesh task chairs and ship to the US in four weeks. Would a price list for {{product}} be useful?\n\n{{sender_first_name}}",
+                    "subject": "Office chairs for {{company}}"
+                  },
+                  {
+                    "body": "Hi {{first_name|there}},\n\nJust checking that my note reached the right person at {{company}}.\n\n{{sender_first_name}}",
+                    "delay_days": 3
+                  }
+                ]
+              },
               "schema": {
                 "additionalProperties": false,
                 "properties": {
                   "approval": {
+                    "default": "none",
+                    "description": "Which emails wait for approval before sending: none, first_email (each recipient's first email) or every_email. A waiting email is listed by GET /apis/v1/email/messages?status=pending_approval until it is approved, declined or edited; once approved it goes out in the recipient's office hours.",
+                    "enum": [
+                      "none",
+                      "first_email",
+                      "every_email"
+                    ],
                     "type": "string"
                   },
                   "daily_limit": {
+                    "default": 50,
+                    "description": "Maximum emails this campaign sends per day. It never exceeds what the sender's domains allow (up to 45 per domain per day once warmed up, shared by the sender's campaigns).",
+                    "maximum": 1000,
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "dry_run": {
@@ -465,20 +519,137 @@
                   },
                   "metadata": {
                     "additionalProperties": {
+                      "maxLength": 500,
+                      "type": "string"
+                    },
+                    "description": "Your own keys and values, returned with the campaign and in events about it. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+                    "maxProperties": 20,
+                    "propertyNames": {
+                      "maxLength": 40,
+                      "minLength": 1,
                       "type": "string"
                     },
                     "type": "object"
                   },
                   "name": {
+                    "description": "Campaign name for your own reference. Recipients never see it.",
+                    "maxLength": 120,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "recipients": {
+                    "description": "Up to 1,000 recipients. Add more later with POST /apis/v1/email/campaigns/{id}/recipients. Invalid addresses, suppressed people and people in regions the sender has not declared are skipped and listed in the response.",
                     "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "company": {
+                          "description": "Value for {{company}}.",
+                          "maxLength": 160,
+                          "type": "string"
+                        },
+                        "country": {
+                          "description": "ISO 3166-1 alpha-2 country code, such as US. Sets the recipient's office hours and applicable rules; guessed from the address when omitted.",
+                          "pattern": "^[A-Za-z]{2}$",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "The person's work email address.",
+                          "maxLength": 254,
+                          "type": "string"
+                        },
+                        "first_name": {
+                          "description": "Value for {{first_name}}.",
+                          "maxLength": 80,
+                          "type": "string"
+                        },
+                        "last_name": {
+                          "description": "Value for {{last_name}}.",
+                          "maxLength": 80,
+                          "type": "string"
+                        },
+                        "metadata": {
+                          "additionalProperties": {
+                            "maxLength": 500,
+                            "type": "string"
+                          },
+                          "description": "Your own keys and values, returned with the recipient and in events about them. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+                          "maxProperties": 20,
+                          "propertyNames": {
+                            "maxLength": 40,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "timezone": {
+                          "description": "The recipient's IANA time zone, when known more precisely than the country.",
+                          "maxLength": 60,
+                          "type": "string"
+                        },
+                        "variables": {
+                          "additionalProperties": {
+                            "maxLength": 500,
+                            "type": "string"
+                          },
+                          "description": "Values for your own placeholders, such as {\"product\": \"mesh chairs\"} for {{product}}. Names are lowercase letters, digits and underscores, starting with a letter; values are strings of at most 500 characters.",
+                          "propertyNames": {
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "email"
+                      ],
                       "type": "object"
                     },
+                    "maxItems": 1000,
                     "type": "array"
                   },
                   "schedule": {
+                    "additionalProperties": false,
+                    "description": "Sending window. Hours are read in each recipient's own time zone when their country or time zone is known, otherwise in schedule.timezone.",
+                    "properties": {
+                      "days": {
+                        "description": "Days emails go out on. Default mon to fri.",
+                        "items": {
+                          "enum": [
+                            "sun",
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 7,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "end_hour": {
+                        "default": 17,
+                        "description": "Emails go out before this hour.",
+                        "maximum": 24,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "start_hour": {
+                        "default": 9,
+                        "description": "First hour emails go out in.",
+                        "maximum": 23,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "timezone": {
+                        "default": "America/New_York",
+                        "description": "IANA time zone, such as Europe/Berlin, used for recipients whose own time zone is unknown.",
+                        "maxLength": 60,
+                        "type": "string"
+                      }
+                    },
                     "type": "object"
                   },
                   "sender_id": {
@@ -486,21 +657,94 @@
                     "type": "string"
                   },
                   "start": {
+                    "default": false,
+                    "description": "Start sending immediately. Otherwise the campaign stays a draft until POST /apis/v1/email/campaigns/{id}/start.",
                     "type": "boolean"
                   },
                   "steps": {
+                    "description": "Sequence emails in order, 1 to 6 steps; 2 to 4 usually work best.",
                     "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                          "maxLength": 10000,
+                          "type": "string"
+                        },
+                        "delay_days": {
+                          "default": 3,
+                          "description": "Sending days (see schedule.days) to wait after the previous step. Ignored on the first step. Intervals are whole days only.",
+                          "maximum": 60,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "subject": {
+                          "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "variants": {
+                          "default": [],
+                          "description": "Up to 3 alternative versions of this step for A/B testing. Each recipient always gets the same version. Campaign details report how each version performed.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "body": {
+                                "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                                "maxLength": 10000,
+                                "type": "string"
+                              },
+                              "subject": {
+                                "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "weight": {
+                                "default": 1,
+                                "description": "With variants: this version's share of recipients, relative to the other versions.",
+                                "maximum": 100,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "body"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 3,
+                          "type": "array"
+                        },
+                        "weight": {
+                          "default": 1,
+                          "description": "With variants: this version's share of recipients, relative to the other versions.",
+                          "maximum": 100,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "body"
+                      ],
                       "type": "object"
                     },
+                    "maxItems": 6,
+                    "minItems": 1,
                     "type": "array"
                   },
                   "stop_on_company_reply": {
+                    "default": true,
+                    "description": "When one person at a company replies, stop emailing the others at that company.",
                     "type": "boolean"
                   },
                   "track_clicks": {
+                    "default": false,
+                    "description": "Count clicks by redirecting links. Off by default because it lowers inbox placement.",
                     "type": "boolean"
                   },
                   "track_opens": {
+                    "default": false,
+                    "description": "Count opens with a tracking image. Off by default because it lowers inbox placement.",
                     "type": "boolean"
                   }
                 },
@@ -1082,7 +1326,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "62d77d161865ca04d602e7acb44adef8126fff27d3aea6a0cc2205bd08ba0ac6"
+          "handler_contract_hash": "c9994ee4ee828a650d00ab90d3ec6b99f1940357f97b187c7c2a6d4c6917e86f"
         },
         "x-aisa-runtime-operation": {
           "method": "POST",
@@ -1090,7 +1334,14 @@
           "path": "/apis/v1/email/campaigns"
         },
         "x-aisa-status": "enabled",
-        "x-aisa-validation": "runtime"
+        "x-aisa-validation": "runtime",
+        "x-codeSamples": [
+          {
+            "label": "Reference example",
+            "lang": "text",
+            "source": "# Fixed reference example. Playground inputs do not update this sample.\ncurl --request POST \\\n  --url https://api.aisa.one/apis/v1/email/campaigns \\\n  --header 'Authorization: Bearer <token>' \\\n  --header 'Content-Type: application/json' \\\n  --data '{\n  \"approval\": \"first_email\",\n  \"daily_limit\": 30,\n  \"name\": \"US importers, December\",\n  \"recipients\": [\n    {\n      \"company\": \"Harborline Imports\",\n      \"country\": \"US\",\n      \"email\": \"dana@harborline.example\",\n      \"first_name\": \"Dana\",\n      \"metadata\": {\n        \"customer_id\": \"c_812\"\n      },\n      \"variables\": {\n        \"product\": \"mesh chairs\"\n      }\n    }\n  ],\n  \"schedule\": {\n    \"days\": [\n      \"mon\",\n      \"tue\",\n      \"wed\",\n      \"thu\",\n      \"fri\"\n    ],\n    \"end_hour\": 17,\n    \"start_hour\": 9,\n    \"timezone\": \"America/New_York\"\n  },\n  \"sender_id\": \"esnd_0000000000000000000001\",\n  \"start\": false,\n  \"steps\": [\n    {\n      \"body\": \"Hi {{first_name|there}},\\n\\nWe make mesh task chairs and ship to the US in four weeks. Would a price list for {{product}} be useful?\\n\\n{{sender_first_name}}\",\n      \"subject\": \"Office chairs for {{company}}\"\n    },\n    {\n      \"body\": \"Hi {{first_name|there}},\\n\\nJust checking that my note reached the right person at {{company}}.\\n\\n{{sender_first_name}}\",\n      \"delay_days\": 3\n    }\n  ]\n}'"
+          }
+        ]
       }
     },
     "/apis/v1/email/campaigns/{id}": {
@@ -1456,36 +1707,166 @@
                 "additionalProperties": false,
                 "properties": {
                   "approval": {
+                    "description": "Which emails wait for approval before sending: none, first_email (each recipient's first email) or every_email. A waiting email is listed by GET /apis/v1/email/messages?status=pending_approval until it is approved, declined or edited; once approved it goes out in the recipient's office hours. Emails already waiting that no longer need approval go out without it.",
+                    "enum": [
+                      "none",
+                      "first_email",
+                      "every_email"
+                    ],
                     "type": "string"
                   },
                   "daily_limit": {
+                    "description": "Maximum emails this campaign sends per day. It never exceeds what the sender's domains allow (up to 45 per domain per day once warmed up, shared by the sender's campaigns). Omit it to keep the current limit.",
+                    "maximum": 1000,
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "metadata": {
                     "additionalProperties": {
+                      "maxLength": 500,
+                      "type": "string"
+                    },
+                    "description": "Your own keys and values. They replace the current metadata; {} removes it. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+                    "maxProperties": 20,
+                    "propertyNames": {
+                      "maxLength": 40,
+                      "minLength": 1,
                       "type": "string"
                     },
                     "type": "object"
                   },
                   "name": {
+                    "description": "Campaign name for your own reference.",
+                    "maxLength": 120,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "schedule": {
+                    "additionalProperties": false,
+                    "description": "Sending window. Hours are read in each recipient's own time zone when their country or time zone is known, otherwise in schedule.timezone. It replaces the whole current schedule; omitted fields take their defaults.",
+                    "properties": {
+                      "days": {
+                        "description": "Days emails go out on. Default mon to fri.",
+                        "items": {
+                          "enum": [
+                            "sun",
+                            "mon",
+                            "tue",
+                            "wed",
+                            "thu",
+                            "fri",
+                            "sat"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 7,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "end_hour": {
+                        "default": 17,
+                        "description": "Emails go out before this hour.",
+                        "maximum": 24,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "start_hour": {
+                        "default": 9,
+                        "description": "First hour emails go out in.",
+                        "maximum": 23,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "timezone": {
+                        "default": "America/New_York",
+                        "description": "IANA time zone, such as Europe/Berlin, used for recipients whose own time zone is unknown.",
+                        "maxLength": 60,
+                        "type": "string"
+                      }
+                    },
                     "type": "object"
                   },
                   "steps": {
+                    "description": "The whole sequence in order, 1 to 6 steps. It replaces the current steps.",
                     "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                          "maxLength": 10000,
+                          "type": "string"
+                        },
+                        "delay_days": {
+                          "default": 3,
+                          "description": "Sending days (see schedule.days) to wait after the previous step. Ignored on the first step. Intervals are whole days only.",
+                          "maximum": 60,
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "subject": {
+                          "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "variants": {
+                          "default": [],
+                          "description": "Up to 3 alternative versions of this step for A/B testing. Each recipient always gets the same version. Campaign details report how each version performed.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "body": {
+                                "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                                "maxLength": 10000,
+                                "type": "string"
+                              },
+                              "subject": {
+                                "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                                "maxLength": 300,
+                                "type": "string"
+                              },
+                              "weight": {
+                                "default": 1,
+                                "description": "With variants: this version's share of recipients, relative to the other versions.",
+                                "maximum": 100,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "body"
+                            ],
+                            "type": "object"
+                          },
+                          "maxItems": 3,
+                          "type": "array"
+                        },
+                        "weight": {
+                          "default": 1,
+                          "description": "With variants: this version's share of recipients, relative to the other versions.",
+                          "maximum": 100,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "body"
+                      ],
                       "type": "object"
                     },
+                    "maxItems": 6,
+                    "minItems": 1,
                     "type": "array"
                   },
                   "stop_on_company_reply": {
+                    "description": "When one person at a company replies, stop emailing the others at that company.",
                     "type": "boolean"
                   },
                   "track_clicks": {
+                    "description": "Count clicks by redirecting links.",
                     "type": "boolean"
                   },
                   "track_opens": {
+                    "description": "Count opens with a tracking image.",
                     "type": "boolean"
                   }
                 },
@@ -1883,7 +2264,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "c8c744cf08e875b23c9318e981817920818c10c1128febf5fc14306cbebae949"
+          "handler_contract_hash": "3ca681a1315f0fad137418bbeec4c53e08e7f6cadabb0ada2b888674b9b865c1"
         },
         "x-aisa-runtime-operation": {
           "method": "PATCH",
@@ -2848,16 +3229,93 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "recipients": [
+                  {
+                    "company": "Brightdesk",
+                    "email": "sam.ortiz@brightdesk.example",
+                    "first_name": "Sam",
+                    "timezone": "America/Chicago"
+                  }
+                ]
+              },
               "schema": {
                 "additionalProperties": false,
                 "properties": {
                   "dry_run": {
+                    "default": false,
+                    "description": "Only check the list and report what would happen. Nothing is added.",
                     "type": "boolean"
                   },
                   "recipients": {
+                    "description": "1 to 1,000 recipients to add. Invalid addresses, suppressed people and people in regions the sender has not declared are skipped and listed in the response.",
                     "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "company": {
+                          "description": "Value for {{company}}.",
+                          "maxLength": 160,
+                          "type": "string"
+                        },
+                        "country": {
+                          "description": "ISO 3166-1 alpha-2 country code, such as US. Sets the recipient's office hours and applicable rules; guessed from the address when omitted.",
+                          "pattern": "^[A-Za-z]{2}$",
+                          "type": "string"
+                        },
+                        "email": {
+                          "description": "The person's work email address.",
+                          "maxLength": 254,
+                          "type": "string"
+                        },
+                        "first_name": {
+                          "description": "Value for {{first_name}}.",
+                          "maxLength": 80,
+                          "type": "string"
+                        },
+                        "last_name": {
+                          "description": "Value for {{last_name}}.",
+                          "maxLength": 80,
+                          "type": "string"
+                        },
+                        "metadata": {
+                          "additionalProperties": {
+                            "maxLength": 500,
+                            "type": "string"
+                          },
+                          "description": "Your own keys and values, returned with the recipient and in events about them. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+                          "maxProperties": 20,
+                          "propertyNames": {
+                            "maxLength": 40,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "timezone": {
+                          "description": "The recipient's IANA time zone, when known more precisely than the country.",
+                          "maxLength": 60,
+                          "type": "string"
+                        },
+                        "variables": {
+                          "additionalProperties": {
+                            "maxLength": 500,
+                            "type": "string"
+                          },
+                          "description": "Values for your own placeholders, such as {\"product\": \"mesh chairs\"} for {{product}}. Names are lowercase letters, digits and underscores, starting with a letter; values are strings of at most 500 characters.",
+                          "propertyNames": {
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "email"
+                      ],
                       "type": "object"
                     },
+                    "maxItems": 1000,
+                    "minItems": 1,
                     "type": "array"
                   }
                 },
@@ -3031,7 +3489,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "a21f3425969e5df339a5958f10c2c611320eb5500aca2ec00ecae3493c7bb06c"
+          "handler_contract_hash": "855f674bf708d2d507ae2bb767b33d8941b83eccfd873ba1beb9236224eb0ba9"
         },
         "x-aisa-runtime-operation": {
           "method": "POST",
@@ -3724,6 +4182,311 @@
         "x-aisa-validation": "runtime"
       }
     },
+    "/apis/v1/email/charges": {
+      "get": {
+        "description": "List your account's domain purchases, renewals, and provisioning refunds in ascending updated_at order, with ties ordered by row ID. A charge can reappear after a status change. Upsert by id and use the latest amount_micros_usd for each id. Settled purchases and renewals are positive wallet debits in millionths of USD. Settled provisioning refunds are negative credits and link to the purchase via original_charge_id when available. Pending charges show zero until the outcome is known. A released purchase or unpaid renewal costs zero. A refunded renewal releases its hold on the same record, with zero charged and no separate refund row. This endpoint's USD 0.001 fee per successful request is billed separately from the statement records. After an outage, start a new scan with updated_since a few minutes before the last seen updated_at, then follow next_cursor with the same filters.",
+        "operationId": "get_aisa_cold_email_apis_v1_email_charges",
+        "parameters": [
+          {
+            "description": "Return charges for this owned sender (esnd_*). An unknown or unowned sender returns 404.",
+            "in": "query",
+            "name": "sender_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return this owned domain's renewal and refund records and its entire purchase order when linked (edom_*). An unknown or unowned domain returns 404.",
+            "in": "query",
+            "name": "domain_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by purchase, renewal, or refund.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by pending, settled, refunded, unpaid, or released.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Include charges whose updated_at is at or after this RFC3339 timestamp.",
+            "in": "query",
+            "name": "updated_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum records per page (1-100, default 50).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque next_cursor from the preceding page. Keep the same filters. A malformed cursor returns 400 invalid_request.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": [
+                    {
+                      "amount_micros_usd": -18000000,
+                      "created_at": "2026-12-10T09:00:00Z",
+                      "currency": "USD",
+                      "domain_id": "edom_0000000000000000000001",
+                      "domain_ids": [
+                        "edom_0000000000000000000001"
+                      ],
+                      "id": "echg_abcdefghijklmnopqrstuv",
+                      "kind": "refund",
+                      "original_charge_id": "echg_bcdefghijklmnopqrstuvw",
+                      "period_end": "2026-12-29T00:00:00Z",
+                      "period_start": "2026-12-09T12:00:00Z",
+                      "quantity": 1,
+                      "sender_id": "esnd_0000000000000000000001",
+                      "settled_at": "2026-12-10T09:01:00Z",
+                      "status": "settled",
+                      "updated_at": "2026-12-10T09:01:00Z"
+                    }
+                  ],
+                  "has_more": false
+                },
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "description": "Statement records in ascending update order.",
+                      "items": {
+                        "additionalProperties": false,
+                        "description": "One wallet statement record for a domain purchase order, renewal cycle, or provisioning refund.",
+                        "properties": {
+                          "amount_micros_usd": {
+                            "description": "Signed wallet amount in millionths of USD. Positive for settled purchases and renewals, negative for settled provisioning refunds, and zero for all other statuses. A purchase amount covers the whole order, including when filtering by a single domain.",
+                            "type": "integer"
+                          },
+                          "created_at": {
+                            "description": "When this charge record was created, in UTC.",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "currency": {
+                            "description": "Currency of the wallet amount, always USD.",
+                            "enum": [
+                              "USD"
+                            ],
+                            "type": "string"
+                          },
+                          "domain_id": {
+                            "description": "Public ID of the domain for a renewal, refund, or linked single-domain purchase. Null for multi-domain or unresolved purchases.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "domain_ids": {
+                            "description": "Domains covered by the charge. A renewal or refund covers one domain. A purchase lists all linked domains and can be empty while pending, after release, or when the purchase evidence is unavailable.",
+                            "items": {
+                              "description": "Public ID of a covered domain (edom_*).",
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "id": {
+                            "description": "Stable public charge ID (echg_*). Upsert by this ID when processing repeat observations.",
+                            "type": "string"
+                          },
+                          "kind": {
+                            "description": "A domain purchase order, a renewal cycle for one domain, or a provisioning refund for one domain.",
+                            "enum": [
+                              "purchase",
+                              "renewal",
+                              "refund"
+                            ],
+                            "type": "string"
+                          },
+                          "original_charge_id": {
+                            "description": "For a provisioning refund, the public charge ID of the purchase that bought the domain. Null for other kinds or when the purchase cannot be linked.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "period_end": {
+                            "description": "UTC end of the billing period. For a purchase, the recorded initial end, or null when domain end dates conflict. For a renewal, period_start plus the recorded renewal term in days. For a refund, the linked purchase's end. Null if unavailable.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "period_start": {
+                            "description": "UTC start of the billing period. For a purchase, its creation time. For a renewal, midnight UTC on the previous period's end date. For a refund, the linked purchase's start. Null if unavailable.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "quantity": {
+                            "description": "Number of domains recorded on the charge. For a purchase this is the order quantity, even before all domains can be linked.",
+                            "type": "integer"
+                          },
+                          "sender_id": {
+                            "description": "Public ID of the sender responsible for this charge.",
+                            "type": "string"
+                          },
+                          "settled_at": {
+                            "description": "The record's updated_at for settled, refunded, unpaid, or released status. Null while pending.",
+                            "format": "date-time",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "description": "Pending means the outcome is unresolved. Settled means a purchase or renewal was charged, or a provisioning refund was credited. Refunded means a renewal hold was released on this same record, without a separate refund row. Unpaid means a renewal was never funded. Released means a purchase authorization ended without a charge.",
+                            "enum": [
+                              "pending",
+                              "settled",
+                              "refunded",
+                              "unpaid",
+                              "released"
+                            ],
+                            "type": "string"
+                          },
+                          "updated_at": {
+                            "description": "When this charge record was last updated, in UTC. Use as the inclusive updated_since checkpoint with an overlap when resuming.",
+                            "format": "date-time",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "status",
+                          "amount_micros_usd",
+                          "currency",
+                          "sender_id",
+                          "domain_id",
+                          "domain_ids",
+                          "quantity",
+                          "original_charge_id",
+                          "period_start",
+                          "period_end",
+                          "created_at",
+                          "updated_at",
+                          "settled_at"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "has_more": {
+                      "description": "Whether there are more results after this page.",
+                      "type": "boolean"
+                    },
+                    "next_cursor": {
+                      "description": "Pass this value as cursor with the same filters to continue. It can be omitted when no continuation is available.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "has_more"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Page of domain wallet charges."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Client error"
+          }
+        },
+        "summary": "List cold email charges",
+        "x-aisa-capabilities": {
+          "idempotency": "Idempotency-Key",
+          "max_price": "X-AISA-Max-Price-USD",
+          "quote": {
+            "supported": false
+          }
+        },
+        "x-aisa-catalog-id": "aisa-cold-email",
+        "x-aisa-contract-source": "handler",
+        "x-aisa-docs-url": "https://aisa.one/docs/api-reference/aisa-cold-email/get_aisa_cold_email_apis_v1_email_charges",
+        "x-aisa-identity-source": "derived",
+        "x-aisa-pricing": {
+          "customer_pricing": "fixed_success",
+          "default_request_estimate_usd": 0.001,
+          "description": "USD $0.001 per successful request.",
+          "kind": "fixed_success"
+        },
+        "x-aisa-revision": {
+          "handler_contract_hash": "d582754c89fe2cb995375df71c751264a44e0cad0a05c5bd7630409e97cf90e8"
+        },
+        "x-aisa-runtime-operation": {
+          "method": "GET",
+          "operation_id": "get_aisa_cold_email_apis_v1_email_charges",
+          "path": "/apis/v1/email/charges"
+        },
+        "x-aisa-status": "enabled",
+        "x-aisa-validation": "runtime"
+      }
+    },
     "/apis/v1/email/domains": {
       "get": {
         "description": "List sending domains owned by your account, including mailboxes, daily send caps, and wallet renewal status and deadlines.",
@@ -3843,7 +4606,7 @@
                             "type": "string"
                           },
                           "last_renewal": {
-                            "description": "Most recent confirmed renewal or refund. Null if neither has been recorded.",
+                            "description": "Latest settled renewal or released renewal hold (refunded). Null if neither outcome has been recorded. For full history, use GET /apis/v1/email/charges with this domain_id.",
                             "properties": {
                               "settled_micros_usd": {
                                 "description": "Recorded settlement amount in millionths of one US dollar.",
@@ -4073,7 +4836,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "4e60843e9a94c9646a1b1b1830c8e116c262443c4d840040f94d127afe97a379"
+          "handler_contract_hash": "1a5f88ad700de9efe1863f6c255324dcbca5e6e808f71a395636e3b5308eb37a"
         },
         "x-aisa-runtime-operation": {
           "method": "GET",
@@ -4569,7 +5332,7 @@
                           "type": "string"
                         },
                         "last_renewal": {
-                          "description": "Most recent confirmed renewal or refund. Null if neither has been recorded.",
+                          "description": "Latest settled renewal or released renewal hold (refunded). Null if neither outcome has been recorded. For full history, use GET /apis/v1/email/charges with this domain_id.",
                           "properties": {
                             "settled_micros_usd": {
                               "description": "Recorded settlement amount in millionths of one US dollar.",
@@ -4788,7 +5551,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "a5d6648f103cb42ef98a6279b58c7343cadf49cde7dedf979c8517f3f6c70f57"
+          "handler_contract_hash": "f22dcc03cae66d1c090a079f66a444ad11c8b8550b9cfaf549157c0c06e05c60"
         },
         "x-aisa-runtime-operation": {
           "method": "DELETE",
@@ -4799,7 +5562,7 @@
         "x-aisa-validation": "runtime"
       },
       "get": {
-        "description": "Retrieve one owned sending domain, its mailboxes, daily stats, wallet renewal state, collection time and payment deadline.",
+        "description": "Retrieve one owned sending domain, its mailboxes, daily stats, wallet renewal state, collection time and payment deadline. For full billing history, use GET /apis/v1/email/charges with domain_id.",
         "operationId": "get_aisa_cold_email_apis_v1_email_domains_id",
         "parameters": [
           {
@@ -4887,7 +5650,7 @@
                           "type": "string"
                         },
                         "last_renewal": {
-                          "description": "Most recent confirmed renewal or refund. Null if neither has been recorded.",
+                          "description": "Latest settled renewal or released renewal hold (refunded). Null if neither outcome has been recorded. For full history, use GET /apis/v1/email/charges with this domain_id.",
                           "properties": {
                             "settled_micros_usd": {
                               "description": "Recorded settlement amount in millionths of one US dollar.",
@@ -5106,7 +5869,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "ce16506bd28fd087d92ee1bb35ac7b279104d0f5776d09e5e44cd9b062d649f6"
+          "handler_contract_hash": "a5825f77e7887d597c16f8440e6282b36266766b0a48bd271acb564512e1726f"
         },
         "x-aisa-runtime-operation": {
           "method": "GET",
@@ -5635,19 +6398,57 @@
         "requestBody": {
           "content": {
             "application/json": {
+              "example": {
+                "attachments": [
+                  {
+                    "filename": "quote-harborline.pdf",
+                    "url": "https://files.example.com/q/2611.pdf"
+                  }
+                ],
+                "recipient_id": "ercp_0000000000000000000001",
+                "text": "Hi Dana,\n\nAs promised, here is the quote for 40 chairs.\n\nAlex"
+              },
               "schema": {
                 "additionalProperties": false,
                 "properties": {
                   "attachments": {
+                    "default": [],
+                    "description": "Up to 3 files, 10 MB in total: PDFs, images, office documents, CSV and text files.",
                     "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "content": {
+                          "description": "Base64-encoded file content. Each attachment needs content or url. The whole request body is limited to 1 MiB, so use url for anything but small files.",
+                          "type": "string"
+                        },
+                        "filename": {
+                          "description": "File name shown to the recipient, with one of these extensions: .pdf, .png, .jpg, .jpeg, .gif, .webp, .docx, .xlsx, .pptx, .doc, .xls, .ppt, .csv, .txt.",
+                          "maxLength": 120,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "url": {
+                          "description": "Instead of content: a public https:// URL the file is fetched from when the email is sent.",
+                          "maxLength": 2000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "filename"
+                      ],
                       "type": "object"
                     },
+                    "maxItems": 3,
                     "type": "array"
                   },
                   "first_name": {
+                    "description": "With reply_id: the colleague's first name, for {{first_name}}.",
+                    "maxLength": 80,
                     "type": "string"
                   },
                   "last_name": {
+                    "description": "With reply_id: the colleague's last name.",
+                    "maxLength": 80,
                     "type": "string"
                   },
                   "recipient_id": {
@@ -5660,14 +6461,19 @@
                   },
                   "subject": {
                     "description": "Optional subject to start a new thread; omit to reply in-thread.",
+                    "maxLength": 300,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "text": {
-                    "description": "Plain-text email body.",
+                    "description": "Plain-text email body, up to 4,000 characters. Placeholders such as {{first_name|there}} work as in a campaign. Do not add a signature or unsubscribe line: every email ends with them.",
+                    "maxLength": 4000,
+                    "minLength": 1,
                     "type": "string"
                   },
                   "to": {
                     "description": "Colleague email address when reply_id is provided.",
+                    "maxLength": 254,
                     "type": "string"
                   }
                 },
@@ -5981,7 +6787,7 @@
           "kind": "fixed_success"
         },
         "x-aisa-revision": {
-          "handler_contract_hash": "765f18a515940a78e29b73b2a27c448219e3b60c902d4ce77484f41f7528ffb4"
+          "handler_contract_hash": "c50d476cccec58b69653b64fb01023ba16cfba5b37045c409e72c94078b78db5"
         },
         "x-aisa-runtime-operation": {
           "method": "POST",
@@ -5989,7 +6795,14 @@
           "path": "/apis/v1/email/messages"
         },
         "x-aisa-status": "enabled",
-        "x-aisa-validation": "runtime"
+        "x-aisa-validation": "runtime",
+        "x-codeSamples": [
+          {
+            "label": "Reference example",
+            "lang": "text",
+            "source": "# Fixed reference example. Playground inputs do not update this sample.\ncurl --request POST \\\n  --url https://api.aisa.one/apis/v1/email/messages \\\n  --header 'Authorization: Bearer <token>' \\\n  --header 'Content-Type: application/json' \\\n  --data '{\n  \"attachments\": [\n    {\n      \"filename\": \"quote-harborline.pdf\",\n      \"url\": \"https://files.example.com/q/2611.pdf\"\n    }\n  ],\n  \"recipient_id\": \"ercp_0000000000000000000001\",\n  \"text\": \"Hi Dana,\\n\\nAs promised, here is the quote for 40 chairs.\\n\\nAlex\"\n}'"
+          }
+        ]
       }
     },
     "/apis/v1/email/messages/approve": {

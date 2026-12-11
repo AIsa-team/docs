@@ -34,13 +34,67 @@ Effective request declaration (including authentication and referenced schemas):
   "requestBody": {
     "content": {
       "application/json": {
+        "example": {
+          "approval": "first_email",
+          "daily_limit": 30,
+          "name": "US importers, December",
+          "recipients": [
+            {
+              "company": "Harborline Imports",
+              "country": "US",
+              "email": "dana@harborline.example",
+              "first_name": "Dana",
+              "metadata": {
+                "customer_id": "c_812"
+              },
+              "variables": {
+                "product": "mesh chairs"
+              }
+            }
+          ],
+          "schedule": {
+            "days": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "end_hour": 17,
+            "start_hour": 9,
+            "timezone": "America/New_York"
+          },
+          "sender_id": "esnd_0000000000000000000001",
+          "start": false,
+          "steps": [
+            {
+              "body": "Hi {{first_name|there}},\n\nWe make mesh task chairs and ship to the US in four weeks. Would a price list for {{product}} be useful?\n\n{{sender_first_name}}",
+              "subject": "Office chairs for {{company}}"
+            },
+            {
+              "body": "Hi {{first_name|there}},\n\nJust checking that my note reached the right person at {{company}}.\n\n{{sender_first_name}}",
+              "delay_days": 3
+            }
+          ]
+        },
         "schema": {
           "additionalProperties": false,
           "properties": {
             "approval": {
+              "default": "none",
+              "description": "Which emails wait for approval before sending: none, first_email (each recipient's first email) or every_email. A waiting email is listed by GET /apis/v1/email/messages?status=pending_approval until it is approved, declined or edited; once approved it goes out in the recipient's office hours.",
+              "enum": [
+                "none",
+                "first_email",
+                "every_email"
+              ],
               "type": "string"
             },
             "daily_limit": {
+              "default": 50,
+              "description": "Maximum emails this campaign sends per day. It never exceeds what the sender's domains allow (up to 45 per domain per day once warmed up, shared by the sender's campaigns).",
+              "maximum": 1000,
+              "minimum": 1,
               "type": "integer"
             },
             "dry_run": {
@@ -50,20 +104,137 @@ Effective request declaration (including authentication and referenced schemas):
             },
             "metadata": {
               "additionalProperties": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "description": "Your own keys and values, returned with the campaign and in events about it. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+              "maxProperties": 20,
+              "propertyNames": {
+                "maxLength": 40,
+                "minLength": 1,
                 "type": "string"
               },
               "type": "object"
             },
             "name": {
+              "description": "Campaign name for your own reference. Recipients never see it.",
+              "maxLength": 120,
+              "minLength": 1,
               "type": "string"
             },
             "recipients": {
+              "description": "Up to 1,000 recipients. Add more later with POST /apis/v1/email/campaigns/{id}/recipients. Invalid addresses, suppressed people and people in regions the sender has not declared are skipped and listed in the response.",
               "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "company": {
+                    "description": "Value for {{company}}.",
+                    "maxLength": 160,
+                    "type": "string"
+                  },
+                  "country": {
+                    "description": "ISO 3166-1 alpha-2 country code, such as US. Sets the recipient's office hours and applicable rules; guessed from the address when omitted.",
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string"
+                  },
+                  "email": {
+                    "description": "The person's work email address.",
+                    "maxLength": 254,
+                    "type": "string"
+                  },
+                  "first_name": {
+                    "description": "Value for {{first_name}}.",
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "last_name": {
+                    "description": "Value for {{last_name}}.",
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "additionalProperties": {
+                      "maxLength": 500,
+                      "type": "string"
+                    },
+                    "description": "Your own keys and values, returned with the recipient and in events about them. Up to 20 keys of 1-40 characters; each value is a string of at most 500 characters.",
+                    "maxProperties": 20,
+                    "propertyNames": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "timezone": {
+                    "description": "The recipient's IANA time zone, when known more precisely than the country.",
+                    "maxLength": 60,
+                    "type": "string"
+                  },
+                  "variables": {
+                    "additionalProperties": {
+                      "maxLength": 500,
+                      "type": "string"
+                    },
+                    "description": "Values for your own placeholders, such as {\"product\": \"mesh chairs\"} for {{product}}. Names are lowercase letters, digits and underscores, starting with a letter; values are strings of at most 500 characters.",
+                    "propertyNames": {
+                      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+                      "type": "string"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
                 "type": "object"
               },
+              "maxItems": 1000,
               "type": "array"
             },
             "schedule": {
+              "additionalProperties": false,
+              "description": "Sending window. Hours are read in each recipient's own time zone when their country or time zone is known, otherwise in schedule.timezone.",
+              "properties": {
+                "days": {
+                  "description": "Days emails go out on. Default mon to fri.",
+                  "items": {
+                    "enum": [
+                      "sun",
+                      "mon",
+                      "tue",
+                      "wed",
+                      "thu",
+                      "fri",
+                      "sat"
+                    ],
+                    "type": "string"
+                  },
+                  "maxItems": 7,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "end_hour": {
+                  "default": 17,
+                  "description": "Emails go out before this hour.",
+                  "maximum": 24,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "start_hour": {
+                  "default": 9,
+                  "description": "First hour emails go out in.",
+                  "maximum": 23,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "timezone": {
+                  "default": "America/New_York",
+                  "description": "IANA time zone, such as Europe/Berlin, used for recipients whose own time zone is unknown.",
+                  "maxLength": 60,
+                  "type": "string"
+                }
+              },
               "type": "object"
             },
             "sender_id": {
@@ -71,21 +242,94 @@ Effective request declaration (including authentication and referenced schemas):
               "type": "string"
             },
             "start": {
+              "default": false,
+              "description": "Start sending immediately. Otherwise the campaign stays a draft until POST /apis/v1/email/campaigns/{id}/start.",
               "type": "boolean"
             },
             "steps": {
+              "description": "Sequence emails in order, 1 to 6 steps; 2 to 4 usually work best.",
               "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                    "maxLength": 10000,
+                    "type": "string"
+                  },
+                  "delay_days": {
+                    "default": 3,
+                    "description": "Sending days (see schedule.days) to wait after the previous step. Ignored on the first step. Intervals are whole days only.",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "subject": {
+                    "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                    "maxLength": 300,
+                    "type": "string"
+                  },
+                  "variants": {
+                    "default": [],
+                    "description": "Up to 3 alternative versions of this step for A/B testing. Each recipient always gets the same version. Campaign details report how each version performed.",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "body": {
+                          "description": "Plain-text body, up to 10,000 characters. Placeholders: {{first_name}}, {{last_name}}, {{company}}, {{sender_first_name}}, {{sender_name}} and your own names from each recipient's variables. {{first_name|there}} uses \"there\" when the value is empty. Do not add a signature, postal address or unsubscribe line: every email ends with them.",
+                          "maxLength": 10000,
+                          "type": "string"
+                        },
+                        "subject": {
+                          "description": "Subject line, up to 300 characters. Required on the first step. Omit it on a later step to send that step as a reply in the first email's thread.",
+                          "maxLength": 300,
+                          "type": "string"
+                        },
+                        "weight": {
+                          "default": 1,
+                          "description": "With variants: this version's share of recipients, relative to the other versions.",
+                          "maximum": 100,
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "body"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 3,
+                    "type": "array"
+                  },
+                  "weight": {
+                    "default": 1,
+                    "description": "With variants: this version's share of recipients, relative to the other versions.",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "body"
+                ],
                 "type": "object"
               },
+              "maxItems": 6,
+              "minItems": 1,
               "type": "array"
             },
             "stop_on_company_reply": {
+              "default": true,
+              "description": "When one person at a company replies, stop emailing the others at that company.",
               "type": "boolean"
             },
             "track_clicks": {
+              "default": false,
+              "description": "Count clicks by redirecting links. Off by default because it lowers inbox placement.",
               "type": "boolean"
             },
             "track_opens": {
+              "default": false,
+              "description": "Count opens with a tracking image. Off by default because it lowers inbox placement.",
               "type": "boolean"
             }
           },
