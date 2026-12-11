@@ -29,6 +29,7 @@ Linear: AIS-
 
 ## Checklist
 
+- [ ] **Agent-friendly OpenAPI descriptions (`AGENTS.md`):** if any OpenAPI file was added or edited, self-checked that every operation, parameter, and request-body `description` is non-empty, written in clear English (for English sources), includes purpose/format/constraints for LLM discovery and tool calling, has no upstream pricing/API-key/placeholder noise, and passes `python scripts/vocab_scan.py`
 - [ ] **EN/ZH aligned:** every edited page has its `zh/` counterpart updated, or the reason is stated above
 - [ ] **No price figures:** pages describe billing semantics only
 - [ ] **Generated files untouched by hand:** root `openapi.yaml` and runtime contract mirrors come from their scripts or workflows
