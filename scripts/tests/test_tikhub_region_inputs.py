@@ -7,6 +7,7 @@ from jsonschema import Draft7Validator
 from compose_openapi import compose, digest
 from runtime_registry import public_mirror_index
 from source_governance import policy_errors
+from test_batch2_prose_quality import CJK_RE, undo_batch2_prose_amendment
 from test_runtime_contracts import facts, operation
 
 
@@ -18,6 +19,7 @@ class TikHubRegionInputsTests(unittest.TestCase):
         review = json.loads((ROOT / 'docs/current-source-review-20261017/tikhub-region-inputs-review.json').read_text())
         doc = json.loads((ROOT / review['source_file']).read_text())
         source = doc['info'].pop('x-aisa-source')
+        source = undo_batch2_prose_amendment(self, ROOT, doc, source, review['source_file'])
         self.assertEqual(source['content_hash'], digest(doc))
         # Validate this historical amendment against its exact source, after
         # undoing the separately reviewed later nullable-only amendment.
@@ -60,7 +62,19 @@ class TikHubRegionInputsTests(unittest.TestCase):
             composed, pending = compose(runtime, public_mirrors=mirrors)
             self.assertFalse(pending)
             parameters = composed['paths'][row['public_path']]['get']['parameters']
-            self.assertEqual([p for p in parameters if p.get('name') == 'region'], [row['parameter']])
+            matches = [p for p in parameters if p.get('name') == 'region']
+            self.assertEqual(len(matches), 1)
+            # Wire contract fields stay identical; Batch 2 upgraded the Chinese description to English.
+            actual = copy.deepcopy(matches[0])
+            expected = copy.deepcopy(row['parameter'])
+            actual_desc = (actual.pop('description', '') or '').strip()
+            expected.pop('description', None)
+            actual_schema_desc = (actual.get('schema', {}).pop('description', '') or '').strip()
+            expected.get('schema', {}).pop('description', None)
+            self.assertTrue(actual_desc)
+            self.assertFalse(CJK_RE.search(actual_desc))
+            self.assertEqual(actual_schema_desc, actual_desc)
+            self.assertEqual(actual, expected)
 
 
 if __name__ == '__main__':
