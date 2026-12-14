@@ -198,13 +198,14 @@ class ReadableNotesTests(unittest.TestCase):
         spec = json.loads((ROOT/'openapi/similarweb.json').read_text())
         for route in ['website-traffic-trend', 'website-traffic-snapshot', 'website-top-geographies']:
             op = spec['paths']['/apis/v1/similarweb/'+route]['get']
+            enabled_op = {**op, 'x-aisa-status': 'enabled'}
             for language in ['en','zh']:
-                block = readable_block(op, language)
+                block = readable_block(enabled_op, language)
                 for note in op['x-aisa-constraints']['notes']:
                     self.assertIn(note, block)
                 self.assertIn('0.', block)
             if route == 'website-top-geographies':
-                block = readable_block(op)
+                block = readable_block(enabled_op)
                 self.assertNotIn('Reservation input', block)
                 self.assertNotIn('Public request parameter', block)
 
