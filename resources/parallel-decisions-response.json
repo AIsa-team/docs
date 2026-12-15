@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Parallel Decisions HTTP 200 response",
+  "type": "object",
+  "description": "A completed decision with an answer or refusal for each named question.",
+  "required": [
+    "mode",
+    "decision_id",
+    "answers",
+    "usage",
+    "citations"
+  ],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "description": "Processing mode used for all questions in this request.",
+      "const": "fast"
+    },
+    "decision_id": {
+      "type": "string",
+      "description": "Identifier for tracing the decision. The prefix `decisions_` precedes a UUID without hyphens."
+    },
+    "answers": {
+      "type": "object",
+      "description": "Look up each answer by its original question name. Read `type` before accessing the answer value. Any question can return a refusal.",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "title": "noul",
+            "type": "object",
+            "required": [
+              "noul"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "A predicate result gives the probability that the condition is true.",
+                "const": "noul",
+                "default": "noul"
+              },
+              "noul": {
+                "type": "number",
+                "description": "Probability that the condition is true, from 0 to 1 inclusive."
+              }
+            }
+          },
+          {
+            "title": "choice",
+            "type": "object",
+            "required": [
+              "choice",
+              "probabilities"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "A choice result identifies one of the named options.",
+                "const": "choice",
+                "default": "choice"
+              },
+              "choice": {
+                "type": "string",
+                "description": "Key of the selected option in the question’s criteria."
+              },
+              "probabilities": {
+                "type": "object",
+                "description": "Probability of each option, keyed by the names in criteria.",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "confidence": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Optional confidence reported by the model. It can be null and can differ from an individual probability."
+              }
+            }
+          },
+          {
+            "title": "score",
+            "type": "object",
+            "required": [
+              "score",
+              "legend",
+              "probabilities"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "A score result rates the subject on the ordered levels in criteria.",
+                "const": "score",
+                "default": "score"
+              },
+              "score": {
+                "type": "number",
+                "description": "Probability-weighted mean of the level indices, from 0 to the last index. The score can be fractional."
+              },
+              "legend": {
+                "type": "object",
+                "description": "Maps each zero-based index, encoded as a string, to its level description in criteria.",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "probabilities": {
+                "type": "object",
+                "description": "Probability of each level, keyed by the string indices in legend.",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "confidence": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Optional confidence reported by the model. It can be null and can differ from an individual probability."
+              }
+            }
+          },
+          {
+            "title": "refusal",
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "The question was declined. No value or probabilities are returned.",
+                "const": "refusal",
+                "default": "refusal"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "usage": {
+      "type": "object",
+      "description": "Token counts for the entire request.",
+      "required": [
+        "input_tokens",
+        "output_tokens"
+      ],
+      "properties": {
+        "input_tokens": {
+          "type": "integer",
+          "description": "Number of input tokens reported for the decision."
+        },
+        "output_tokens": {
+          "type": "integer",
+          "description": "Always 0 for Decisions, even when answers are present.",
+          "const": 0
+        }
+      }
+    },
+    "citations": {
+      "type": "array",
+      "description": "Web sources shared across all questions. This array can be empty.",
+      "items": {
+        "type": "object",
+        "description": "A page used as evidence for the decision.",
+        "required": [
+          "url",
+          "excerpts"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "URL of the source page."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Page title, omitted or null when unavailable."
+          },
+          "excerpts": {
+            "type": "array",
+            "description": "Passages from this page. An empty array is returned when `advanced_settings.include_excerpts` is false.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}
