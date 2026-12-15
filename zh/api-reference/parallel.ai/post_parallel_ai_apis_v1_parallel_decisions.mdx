@@ -4,6 +4,71 @@ openapi: "openapi/zh/parallel.ai.json POST /apis/v1/parallel/decisions"
 x-aisa-operation-id: "post_parallel_ai_apis_v1_parallel_decisions"
 ---
 
+## 返回字段
+
+收到 HTTP 200 决策结果后，用请求中的问题名读取对应答案，例如 `answers.has_cli`。先检查每个答案的 `type`。同一请求中，部分问题可能返回 `refusal`，其他问题仍有答案。
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `mode` | 字符串 | 处理模式，当前为 `fast`。 |
+| `decision_id` | 字符串 | 用于排查请求的决策 ID，由 `decisions_` 前缀和去掉连字符的 UUID 组成。 |
+| `answers` | 对象 | 每个问题对应一条结果，键名与请求中 `questions` 的键名一致。 |
+| `usage.input_tokens` | 整数 | 整次请求的输入 token 数。 |
+| `usage.output_tokens` | 整数 | 固定为 `0`，有答案时也如此。 |
+| `citations` | 数组 | 整次请求共用的引用来源，可能为空数组。 |
+| `citations[].url` | 字符串 | 来源页面的网址。 |
+| `citations[].title` | 字符串或 null | 页面标题，可能省略。 |
+| `citations[].excerpts` | 字符串数组 | 支持决策的原文片段。将 `advanced_settings.include_excerpts` 设为 `false` 时，每条引用的该字段都为 `[]`。 |
+
+### 答案类型
+
+| `type` | 答案中的字段 |
+| --- | --- |
+| `noul` | `noul` 是条件成立的概率，数值范围为 0 到 1。 |
+| `choice` | `choice` 是选中的选项名，类型为字符串。`probabilities` 对象以 `criteria` 中的选项名为键，值为对应选项的概率。 |
+| `score` | `legend` 对象用从 `"0"` 开始的字符串索引对应 `criteria` 中的等级描述。`probabilities` 使用相同的键，值为各等级的概率。`score` 是按概率加权的等级索引平均值，可以是小数。 |
+| `refusal` | 该问题被拒答，仅返回 `type`，没有答案值和概率分布。 |
+
+各项概率均在 0 到 1 之间。`choice` 和 `score` 还可返回 `confidence`，表示模型对答案的置信度，与各项概率分开报告。该字段为数值，可省略或为 `null`。
+
+### 响应示例
+
+示例中，`adoption.score` 的计算方式为 `0 × 0.05 + 1 × 0.20 + 2 × 0.75 = 1.70`，只有 `revenue` 被拒答。[下载 HTTP 200 响应的 JSON Schema](https://aisa-docs-dev.mintlify.dev/docs/resources/parallel-decisions-response.json)。
+
+```json
+{
+  "mode": "fast",
+  "decision_id": "decisions_1234567890ab4def8123456789abcdef",
+  "answers": {
+    "has_cli": {"type": "noul", "noul": 0.96},
+    "license": {
+      "type": "choice",
+      "choice": "open",
+      "probabilities": {"open": 0.9, "closed": 0.1},
+      "confidence": 0.82
+    },
+    "adoption": {
+      "type": "score",
+      "score": 1.7,
+      "legend": {"0": "Niche", "1": "Common", "2": "Widespread"},
+      "probabilities": {"0": 0.05, "1": 0.2, "2": 0.75},
+      "confidence": null
+    },
+    "revenue": {"type": "refusal"}
+  },
+  "usage": {"input_tokens": 3100, "output_tokens": 0},
+  "citations": [
+    {
+      "url": "https://example.org/cli",
+      "title": "CLI guide",
+      "excerpts": [
+        "Install the CLI to run commands locally."
+      ]
+    }
+  ]
+}
+```
+
 
 {/* aisa-contract-details:start */}
 

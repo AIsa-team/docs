@@ -4,6 +4,71 @@ openapi: "openapi/parallel.ai.json POST /apis/v1/parallel/decisions"
 x-aisa-operation-id: "post_parallel_ai_apis_v1_parallel_decisions"
 ---
 
+## Response fields
+
+For an HTTP 200 decision, look up each result by its original question name, such as `answers.has_cli`. Check `type` first. Any question can return `refusal`, even when other questions have answers.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `mode` | string | Processing mode, currently `fast`. |
+| `decision_id` | string | Request identifier for troubleshooting. It starts with `decisions_` followed by a UUID without hyphens. |
+| `answers` | object | One result per question, keyed by the name used in `questions`. |
+| `usage.input_tokens` | integer | Input token count for the full request. |
+| `usage.output_tokens` | integer | Always `0`, including when the request returns answers. |
+| `citations` | array | Sources shared by the entire request. The list can be empty. |
+| `citations[].url` | string | Source page URL. |
+| `citations[].title` | string or null | Page title. May be omitted. |
+| `citations[].excerpts` | string array | Supporting passages. Set `advanced_settings.include_excerpts` to `false` to receive `[]` for each source. |
+
+### Answer types
+
+| `type` | Fields in the answer |
+| --- | --- |
+| `noul` | `noul` is the probability that the condition is true, a number from 0 to 1. |
+| `choice` | `choice` is the selected option name (string). `probabilities` maps each option name in `criteria` to its probability. |
+| `score` | `legend` maps string indices starting at `"0"` to the ordered level descriptions in `criteria`. `probabilities` uses the same keys. `score` is the probability-weighted mean of the indices and can be fractional. |
+| `refusal` | Only `type` is returned. There is no answer value or probability distribution. |
+
+Probabilities range from 0 to 1. For `choice` and `score`, `confidence` is an optional number that can be `null`. It reports the model’s confidence separately from the individual probabilities.
+
+### Example response
+
+Here `adoption.score` is `0 × 0.05 + 1 × 0.20 + 2 × 0.75 = 1.70`. The refusal applies only to `revenue`. [Download the HTTP 200 JSON Schema](https://aisa-docs-dev.mintlify.dev/docs/resources/parallel-decisions-response.json).
+
+```json
+{
+  "mode": "fast",
+  "decision_id": "decisions_1234567890ab4def8123456789abcdef",
+  "answers": {
+    "has_cli": {"type": "noul", "noul": 0.96},
+    "license": {
+      "type": "choice",
+      "choice": "open",
+      "probabilities": {"open": 0.9, "closed": 0.1},
+      "confidence": 0.82
+    },
+    "adoption": {
+      "type": "score",
+      "score": 1.7,
+      "legend": {"0": "Niche", "1": "Common", "2": "Widespread"},
+      "probabilities": {"0": 0.05, "1": 0.2, "2": 0.75},
+      "confidence": null
+    },
+    "revenue": {"type": "refusal"}
+  },
+  "usage": {"input_tokens": 3100, "output_tokens": 0},
+  "citations": [
+    {
+      "url": "https://example.org/cli",
+      "title": "CLI guide",
+      "excerpts": [
+        "Install the CLI to run commands locally."
+      ]
+    }
+  ]
+}
+```
+
 
 {/* aisa-contract-details:start */}
 
