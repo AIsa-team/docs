@@ -33,11 +33,11 @@ Tool Router 请求发往 `tools.aisa.one`。`api.aisa.one` 提供模型和数据
 
 ## 约定
 
-- **请求**：所有端点都是 `POST`，请求体为 JSON，并带 `Content-Type: application/json`。
-- **凭证**：报价和执行需要 `Authorization: Bearer $AISA_API_KEY`；缺少时返回 `401` 和 `authentication_required`。key 由实际执行该调用的 API 逐个校验，所以 key 被拒绝或余额不足会以单个调用的错误出现在 `results` 中。搜索和 Schema 查询不需要凭证，发给它们的凭证也不会被校验。
+- **请求**：所有端点都是 `POST`，请求体为 JSON，并带 `Content-Type: application/json`。未声明的顶层请求字段会以 `400` 被拒绝，请求体上限 16 MiB。
+- **凭证**：报价和执行需要 `Authorization: Bearer $AISA_API_KEY`；缺少时返回 `401` 和 `authentication_required`。key 由实际执行该调用的 API 逐个校验，所以 key 被拒绝、余额不足、缺少权限或被限流，都会以单个调用的错误出现在 `200` 响应中。对不向客户收费的工具报价时不会做这项校验，所以这类报价可能成功，而同一个 key 在执行时才失败。搜索和 Schema 查询不需要凭证，发给它们的凭证也不会被校验。
 - **会话**：搜索会返回 `session_id`。同一任务后续的每个请求都带上它。它由字母、数字、`_` 和 `-` 组成，最长 128 个字符。不传或传空字符串会开始新会话；传 `null` 会被拒绝。
 - **请求 ID**：每个响应都带服务端生成的 `X-Request-ID` 响应头；你发送的请求 ID 不会被使用。批量中的每个调用还有自己的 `request_id`。联系支持时请附上它们。
-- **限流**：`429` 响应带 `Retry-After`，单位为秒。
+- **限流**：被限流的调用以单个调用的 `rate_limit` 错误失败，已知时带 `retry_after_seconds`。
 
 ### 构造调用参数
 
@@ -45,9 +45,9 @@ Tool Router 请求发往 `tools.aisa.one`。`api.aisa.one` 提供模型和数据
 
 - 路径、查询和请求头参数是 `arguments` 的顶层键。
 - JSON 请求体作为一个对象放在 `arguments.body` 中，例如 `{"id": "42", "body": {"name": "A"}}`。
-- 对于 `multipart/form-data` 请求体，文件字段接收一个公开的 `https` URL，或 URL 数组。执行时会下载每个文件并上传；报价从不下载文件。每个调用最多 20 个文件，整个请求体上限 16 MiB。无法获取的 URL 会让该调用在发出前以 `validation` 错误失败。
+- 对于 `multipart/form-data` 请求体，文件字段接收一个使用默认端口的公开 `https` URL，或 URL 数组。执行时会下载每个文件并上传；报价从不下载文件。每个调用最多 20 个文件，整个请求体上限 16 MiB。不是公开 `https` 地址的 URL，或超过 20 个文件，会让整个请求以 `400` 失败，报价也一样。通过这些检查但无法下载的 URL 会让该调用以 `validation` 错误失败。嵌套在对象字段里的文件字段不会被上传。
 
-未声明的顶层参数和缺失的必填参数会在任何调用发出前被拒绝。
+任何调用发出前，router 会检查每个顶层参数都已声明、必填参数都存在、JSON 对象请求体符合其 Schema。其他值（例如查询参数的类型或允许的取值）由实际执行调用的 API 检查，这类错误会以单个调用的错误返回。
 
 ## 搜索工具
 
@@ -58,8 +58,8 @@ Tool Router 请求发往 `tools.aisa.one`。`api.aisa.one` 提供模型和数据
 | `query` | string，1–2000 个字符 | 是 | 用英文的自然语言描述任务。多步任务先发送完整目标；单一能力只描述一个需求。 |
 | `session_id` | string | 否 | 要继续的会话。第一次搜索时不传。 |
 | `known_fields` | object | 否 | 你已经知道、有助于检索的值，例如 `{"ticker": "NVDA"}`，或某个 URL、ID。 |
-| `provider_filters` | string 数组，最多 50 个 | 否 | 用于缩小结果的目录提供方精确键，例如 `similarweb`。显示名称不会匹配；不确定精确键时不要传。 |
-| `limit` | integer，1–20 | 否 | 候选工具数量。默认 `10`。 |
+| `provider_filters` | 不重复的 string 数组，最多 50 个 | 否 | 用于缩小结果的目录提供方精确键，例如 `similarweb`。显示名称不会匹配；不确定精确键时不要传。 |
+| `limit` | integer，1–20 | 否 | 候选工具数量。默认 `10`。属于返回计划的工具不计入，所以 `tools` 可能多于这个数量。 |
 
 ```bash
 curl -sS https://tools.aisa.one/v1/tool-router/aisa-search-tool \
@@ -77,7 +77,6 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-search-tool \
 {
   "session_id": "ses_example",
   "search_id": "srch_example",
-  "plan": null,
   "tools": [
     {
       "tool": "get_financial_earnings",
@@ -99,7 +98,7 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-search-tool \
 | `session_id` | 本任务的会话。后续请求带上它。 |
 | `search_id` | 标识本次搜索。对它返回的工具报价和执行时带上它。 |
 | `tools` | 按优先级排序的候选工具，字段见下表。 |
-| `plan` | 多步目标的计划，或 `null`，见下文。 |
+| `plan` | 多步目标的计划。没有计划时省略。见下文。 |
 | `next_steps_guidance` | 下一个请求的说明。 |
 
 `tools` 中的每一项：
@@ -134,7 +133,7 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-search-tool \
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `tools` | string 数组，1–20 个，不重复 | 是 | 搜索返回的确切工具名。 |
+| `tools` | string 数组，1–20 个，不重复 | 是 | 搜索返回的确切工具名，首尾不能有空格。 |
 | `session_id` | string | 否 | 搜索返回的会话。 |
 | `include_arguments_schema` | boolean | 否 | 返回每个工具的 `arguments_schema`。默认 `true`。 |
 | `include_response_schema` | boolean | 否 | 返回每个工具的 `response_schema`。默认 `false`。 |
@@ -151,11 +150,11 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-get-schema \
 
 | 每一项中的字段 | 说明 |
 | --- | --- |
-| `successful` | 工具不存在或不可用时为 `false`。此时该项只包含 `error`，其 `code` 为 `not_found` 或 `invalid`，并带 `message`。 |
+| `successful` | 工具不存在、不可用或当前已停用时为 `false`。此时该项只包含 `error`，其 `code` 为 `not_found` 或 `invalid`，并带 `message`。 |
 | `arguments_schema` | `arguments` 的 JSON Schema。 |
 | `response_schema` | 响应的 JSON Schema（请求时返回）。 |
 | `execution_supported` | 工具只用于发现、不能在这里报价或执行时为 `false`；`execution_unsupported_reason` 说明原因。 |
-| `runtime_availability` | `enabled`、`disabled` 或 `unknown`。`unknown` 表示未能及时确认实时状态；报价和执行时会再次检查。 |
+| `runtime_availability` | 只在未能及时确认实时状态时出现，值为 `unknown`。报价和执行时会再次检查。 |
 | `read_only`、`idempotent`、`side_effects` | 执行该工具会改变什么。 |
 | `known_pitfalls` | 针对该工具的注意事项。 |
 
@@ -189,10 +188,10 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-quote \
 
 | 字段 | 说明 |
 | --- | --- |
-| `auto_execute_threshold_micros_usd` | 低于该金额（单位 micro-USD）的调用可以不经再次确认直接执行。它来自你在[控制台 → 账单](/zh/guides/dashboard/overview#账单)中设置的花费规则，未设置或无法读取时使用默认值。`0` 表示关闭自动执行。 |
-| `auto_execute_eligible` | 至少有一个调用报价成功、每个成功报价都有美元价格，且它们已知的最高总额不超过阈值时为 `true`。任何以其他币种计价或没有价格的成功报价都会使其为 `false`。 |
+| `auto_execute_threshold_micros_usd` | 低于该金额（单位 micro-USD）的调用可以不经再次确认直接执行。它来自你在[控制台 → 账单](/zh/guides/dashboard/overview#账单)中设置的花费规则，未设置或未能及时读取时使用默认值。`0` 表示关闭自动执行。 |
+| `auto_execute_eligible` | 至少有一个调用报价成功、每个成功报价都有美元价格，且它们已知的最高总额不超过阈值时为 `true`。总额优先使用每个报价的最高费用，没有时使用估算费用。没有币种的报价按美元计。任何以其他币种计价或没有价格的成功报价都会使其为 `false`。 |
 
-报价失败的调用不在 `auto_execute_eligible` 的覆盖范围内。它只免去额外的费用确认，也不会覆盖用户"不要执行"的要求、更窄的范围或更低的预算。
+报价失败的调用不在 `auto_execute_eligible` 的覆盖范围内。报价没有最高费用时，最终费用可能超过阈值。这个标志只免去额外的费用确认，不会覆盖用户"不要执行"的要求、更窄的范围或更低的预算。
 
 ## 执行调用
 
@@ -211,7 +210,7 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
   }'
 ```
 
-- 任何调用发出前，会先检查整个批量。缺少或重复的 `call_id`、未发布或不能在这里执行的工具、无效的参数，都会让请求以 `400` 失败，且不会执行任何调用。实时状态未确认为可用的工具会让请求以可重试的 `503` 失败。
+- 任何调用发出前，会先检查整个批量。缺少或重复的 `call_id`、未发布或不能在这里执行的工具、未通过[构造调用参数](#构造调用参数)中检查的参数，都会让请求以 `400` 失败，且不会执行任何调用。实时状态未确认为可用的工具会让请求以可重试的 `503` 失败。
 - 调用并发执行。同一批量中的调用不能使用另一个调用的输出；有依赖的调用请放到后续批量中。
 - 即使部分调用失败，响应也是 `200`。使用 `data` 前先检查每个结果的 `successful`。
 
@@ -228,7 +227,7 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
 | `customer_cost_micros_usd` | 该调用向你收取的费用，单位 micro-USD。未报告费用时省略，这表示未知，而非免费。 |
 | `next_calls` | 工具契约从该响应链接出的后续调用，例如读取已提交任务的结果。每项包含 `tool`、已从响应中填好的 `arguments` 和 `description`。像其他调用一样先报价再执行。 |
 
-`X-AISA-Customer-Cost-Micros-USD` 响应头报告所有调用（包括失败的调用）的总费用，单位 micro-USD。只有每个调用都报告了费用时才会出现；所有报告的费用都为零时为 `0`。见[计费与额度](/zh/guides/pricing#费用估算、报价与扣费)。
+`X-AISA-Customer-Cost-Micros-USD` 响应头报告所有调用（包括失败的调用）的总费用，单位 micro-USD。只有每个调用都报告了费用时才会出现；所有报告的费用都为零，或请求在任何调用执行前就被拒绝时，值为 `0`。见[计费与额度](/zh/guides/pricing#费用估算、报价与扣费)。
 
 ## 错误
 
@@ -241,7 +240,10 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
   "error": {
     "code": "invalid_arguments",
     "message": "calls[0].tool is not published",
-    "details": {"tool": "example_tool"},
+    "details": {
+      "tool": "example_tool",
+      "session_guidance": "Reuse the session_id returned by Search in all subsequent tool calls for this task. If omitted, a new session is created."
+    },
     "retryable": false
   }
 }
@@ -251,12 +253,9 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
 | --- | --- |
 | `400` | 请求体或参数无效（`invalid_request`、`invalid_arguments`）。 |
 | `401` | 报价或执行请求没有 Bearer 凭证（`authentication_required`）。 |
-| `402` | 余额或付款问题阻止了请求（`payment_required`）。 |
-| `403` | 该凭证不能使用所请求的工具（`forbidden`）。 |
-| `429` | 请求过多（`rate_limited`）。等待 `Retry-After` 后再试。 |
 | `503` | 服务、其依赖或所请求的工具暂时不可用（`service_unavailable`）。 |
 
-`error.code` 还可能是 `invalid_credentials`、`not_found`、`conflict`、`upstream_error` 或 `internal_error`。只有 `retryable` 为 `true` 时才重试。
+`details` 总是包含 `session_guidance`。只有 `retryable` 为 `true` 时才重试。余额、权限和限流问题不会让整个请求失败，而是以单个调用的错误返回。
 
 在报价和执行中，单个调用可能在 `200` 响应里失败。它的 `error` 包含：
 
@@ -265,7 +264,7 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
 | `type` | `validation`、`authentication`、`payment`、`permission`、`rate_limit`、`upstream`、`timeout` 或 `internal`。 |
 | `status` | 失败对应的 HTTP 状态码。 |
 | `message` | 出错的原因。 |
-| `retryable` | 同一个调用能否重试。 |
+| `retryable` | 同一个调用能否重试。限流错误总是可重试；服务端错误和超时只有幂等工具才可重试。 |
 | `retry_after_seconds` | 重试前需等待的秒数（已知时提供）。 |
 
 失败的付费调用不会自动重试。再次发送前先检查 `retryable`。所有 AIsa API 的状态码说明见[错误](/zh/api-reference/errors)。

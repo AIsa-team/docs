@@ -33,11 +33,11 @@ The rule for when a quoted call may run without asking (`auto_execute_eligible` 
 
 ## Conventions
 
-- **Requests:** every endpoint is `POST` with a JSON body and `Content-Type: application/json`.
-- **Credential:** quote and run need `Authorization: Bearer $AISA_API_KEY`; without it they return `401` with `authentication_required`. The key is checked for each call by the API that runs it, so a rejected key or an insufficient balance appears as a per-call error in `results`. Search and schema lookups need no credential, and a credential sent to them is not checked.
+- **Requests:** every endpoint is `POST` with a JSON body and `Content-Type: application/json`. Unknown top-level request fields are rejected with `400`, and a request body is limited to 16 MiB.
+- **Credential:** quote and run need `Authorization: Bearer $AISA_API_KEY`; without it they return `401` with `authentication_required`. The key is checked for each call by the API that runs it, so a rejected key, an insufficient balance, a missing permission, or a rate limit appears as a per-call error inside a `200` response. A quote for a tool that has no customer charge is answered without that check, so such a quote can succeed with a key that later fails at run. Search and schema lookups need no credential, and a credential sent to them is not checked.
 - **Sessions:** search returns a `session_id`. Send it in every later request for the same task. It holds letters, digits, `_`, and `-`, up to 128 characters. Omitting it, or sending an empty string, starts a new session; `null` is rejected.
 - **Request IDs:** every response carries a server-generated `X-Request-ID` header; a request ID you send is not used. Each call in a batch also has its own `request_id`. Include them when you contact support.
-- **Rate limits:** `429` responses carry `Retry-After` in seconds.
+- **Rate limits:** a rate-limited call fails with a per-call `rate_limit` error and, when known, `retry_after_seconds`.
 
 ### Building call arguments
 
@@ -45,9 +45,9 @@ Build `arguments` from the tool's `arguments_schema`, not from its argument name
 
 - Path, query, and header parameters are top-level keys of `arguments`.
 - A JSON request body goes in `arguments.body` as one object, for example `{"id": "42", "body": {"name": "A"}}`.
-- For a `multipart/form-data` body, file fields take a public `https` URL, or an array of URLs. Run downloads each file and uploads it; quote never downloads files. Up to 20 files per call, and the whole body is limited to 16 MiB. A URL that cannot be fetched fails that call with a `validation` error before the call is sent.
+- For a `multipart/form-data` body, file fields take a public `https` URL on the default port, or an array of URLs. Run downloads each file and uploads it; quote never downloads files. Up to 20 files per call, and the whole body is limited to 16 MiB. A URL that is not a public `https` address, or more than 20 files, fails the whole request with `400`, on quote as well. A URL that passes those checks but cannot be downloaded fails that call with a `validation` error. File fields nested inside an object field are not uploaded.
 
-Unknown top-level arguments and missing required arguments are rejected before any call is sent.
+Before any call is sent, the router checks that every top-level argument is declared, that required arguments are present, and that a JSON object body matches its schema. Other values, such as a query parameter's type or allowed values, are checked by the API that runs the call, so those mistakes come back as per-call errors.
 
 ## Search tools
 
@@ -58,8 +58,8 @@ Unknown top-level arguments and missing required arguments are rejected before a
 | `query` | string, 1–2000 characters | Yes | The task in plain English. For a multi-step task, send the complete goal first; for a single capability, describe one need. |
 | `session_id` | string | No | Session to continue. Omit it on the first search. |
 | `known_fields` | object | No | Values you already know that help retrieval, such as `{"ticker": "NVDA"}` or a URL or ID. |
-| `provider_filters` | array of strings, up to 50 | No | Exact catalog provider keys that narrow the results, such as `similarweb`. Display names do not match; omit the field if you do not know the exact key. |
-| `limit` | integer, 1–20 | No | Number of tool candidates. Default `10`. |
+| `provider_filters` | array of unique strings, up to 50 | No | Exact catalog provider keys that narrow the results, such as `similarweb`. Display names do not match; omit the field if you do not know the exact key. |
+| `limit` | integer, 1–20 | No | Number of tool candidates. Default `10`. Tools that belong to a returned plan do not count toward it, so `tools` can hold more entries. |
 
 ```bash
 curl -sS https://tools.aisa.one/v1/tool-router/aisa-search-tool \
@@ -77,7 +77,6 @@ Example response, shortened:
 {
   "session_id": "ses_example",
   "search_id": "srch_example",
-  "plan": null,
   "tools": [
     {
       "tool": "get_financial_earnings",
@@ -99,7 +98,7 @@ Example response, shortened:
 | `session_id` | Session for this task. Send it in later requests. |
 | `search_id` | Identifies this search. Send it with quote and run requests for the tools it returned. |
 | `tools` | Candidates in priority order. See the fields below. |
-| `plan` | A plan for a multi-step goal, or `null`. See below. |
+| `plan` | A plan for a multi-step goal. Omitted when there is none. See below. |
 | `next_steps_guidance` | Instructions for the next request. |
 
 Each entry in `tools`:
@@ -134,7 +133,7 @@ A plan can cover only part of a request. Compare `canonical_use_case` and `descr
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `tools` | array of strings, 1–20, unique | Yes | Exact tool names from search. |
+| `tools` | array of strings, 1–20, unique | Yes | Exact tool names from search, without leading or trailing spaces. |
 | `session_id` | string | No | Session from search. |
 | `include_arguments_schema` | boolean | No | Return each tool's `arguments_schema`. Default `true`. |
 | `include_response_schema` | boolean | No | Return each tool's `response_schema`. Default `false`. |
@@ -151,11 +150,11 @@ The response has `session_id`, `total_count`, `success_count`, `error_count`, `n
 
 | Field in each entry | Description |
 | --- | --- |
-| `successful` | `false` when the tool is missing or unavailable. The entry then holds only `error`, with `code` `not_found` or `invalid` and a `message`. |
+| `successful` | `false` when the tool is missing, unavailable, or currently disabled. The entry then holds only `error`, with `code` `not_found` or `invalid` and a `message`. |
 | `arguments_schema` | JSON Schema for `arguments`. |
 | `response_schema` | JSON Schema of the response, when requested. |
 | `execution_supported` | `false` when the tool is documented for discovery only and cannot be quoted or run here; `execution_unsupported_reason` says why. |
-| `runtime_availability` | `enabled`, `disabled`, or `unknown`. `unknown` means live status could not be confirmed in time; quote and run check it again. |
+| `runtime_availability` | Present only as `unknown`, when live status could not be confirmed in time. Quote and run check it again. |
 | `read_only`, `idempotent`, `side_effects` | What running the tool changes. |
 | `known_pitfalls` | Tool-specific cautions. |
 
@@ -189,10 +188,10 @@ The response uses the run response format below. For each successful call, `data
 
 | Field | Description |
 | --- | --- |
-| `auto_execute_threshold_micros_usd` | The amount, in micro-USD, under which calls may run without another confirmation. It comes from your account's spend rule in [Console → Billing](/guides/dashboard/overview#billing), or a default when no rule is set or it cannot be read. `0` turns automatic runs off. |
-| `auto_execute_eligible` | `true` when at least one call quoted successfully, every successful quote has a USD price, and their highest known total is at or below the threshold. A successful quote in another currency or without a price makes it `false`. |
+| `auto_execute_threshold_micros_usd` | The amount, in micro-USD, under which calls may run without another confirmation. It comes from your account's spend rule in [Console → Billing](/guides/dashboard/overview#billing), or a default when no rule is set or the rule cannot be read in time. `0` turns automatic runs off. |
+| `auto_execute_eligible` | `true` when at least one call quoted successfully, every successful quote has a USD price, and their highest known total is at or below the threshold. The total uses each quote's maximum cost when it has one, and its estimate otherwise. A quote with no currency counts as USD. A successful quote in another currency or without a price makes it `false`. |
 
-Calls whose quote failed are not covered by `auto_execute_eligible`. It only removes the extra cost confirmation, and it does not override a user who asked not to run anything, a narrower scope, or a smaller budget.
+Calls whose quote failed are not covered by `auto_execute_eligible`. When a quote has no maximum, the final charge can exceed the threshold. The flag only removes the extra cost confirmation; it does not override a user who asked not to run anything, a narrower scope, or a smaller budget.
 
 ## Run calls
 
@@ -211,7 +210,7 @@ curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
   }'
 ```
 
-- The whole batch is checked before any call is sent. A missing or duplicate `call_id`, a tool that is not published or cannot run here, or invalid arguments fail the request with `400`, and nothing runs. A tool whose live status is not confirmed as enabled fails the request with a retryable `503`.
+- The whole batch is checked before any call is sent. A missing or duplicate `call_id`, a tool that is not published or cannot run here, or arguments that fail the checks in [Building call arguments](#building-call-arguments) fail the request with `400`, and nothing runs. A tool whose live status is not confirmed as enabled fails the request with a retryable `503`.
 - Calls run concurrently. A call cannot use another call's output in the same batch; send dependent calls in a later batch.
 - The response is `200` even when some calls fail. Check `successful` on each result before you use `data`.
 
@@ -228,7 +227,7 @@ The response has `session_id`, `batch_id`, `total_count`, `success_count`, `erro
 | `customer_cost_micros_usd` | What the call cost you, in micro-USD. Omitted when the cost was not reported; that means unknown, not free. |
 | `next_calls` | Follow-up calls the tool's contract links from this response, such as reading the result of a submitted task. Each has `tool`, `arguments` already filled in from the response, and a `description`. Quote and run them like any other call. |
 
-The `X-AISA-Customer-Cost-Micros-USD` response header reports the total charge in micro-USD across all calls, failed calls included. It is present only when every call reported its charge, and `0` when every reported charge is zero. See [Billing & Credits](/guides/pricing#cost-estimates-quotes-and-charges).
+The `X-AISA-Customer-Cost-Micros-USD` response header reports the total charge in micro-USD across all calls, failed calls included. It is present only when every call reported its charge, and `0` when every reported charge is zero or the request was rejected before any call ran. See [Billing & Credits](/guides/pricing#cost-estimates-quotes-and-charges).
 
 ## Errors
 
@@ -241,7 +240,10 @@ A request that fails as a whole returns a non-`200` status and this body:
   "error": {
     "code": "invalid_arguments",
     "message": "calls[0].tool is not published",
-    "details": {"tool": "example_tool"},
+    "details": {
+      "tool": "example_tool",
+      "session_guidance": "Reuse the session_id returned by Search in all subsequent tool calls for this task. If omitted, a new session is created."
+    },
     "retryable": false
   }
 }
@@ -251,12 +253,9 @@ A request that fails as a whole returns a non-`200` status and this body:
 | --- | --- |
 | `400` | The body or arguments are invalid (`invalid_request`, `invalid_arguments`). |
 | `401` | Quote or run was sent without a Bearer credential (`authentication_required`). |
-| `402` | Balance or payment prevents the request (`payment_required`). |
-| `403` | The credential cannot use the requested tool (`forbidden`). |
-| `429` | Too many requests (`rate_limited`). Wait for `Retry-After`. |
 | `503` | The service, a dependency, or a requested tool is not available right now (`service_unavailable`). |
 
-`error.code` can also be `invalid_credentials`, `not_found`, `conflict`, `upstream_error`, or `internal_error`. Retry only when `retryable` is `true`.
+`details` always includes `session_guidance`. Retry only when `retryable` is `true`. Balance, permission, and rate-limit problems do not fail the whole request; they come back as per-call errors.
 
 In quote and run, a single call can fail inside a `200` response. Its `error` has:
 
@@ -265,7 +264,7 @@ In quote and run, a single call can fail inside a `200` response. Its `error` ha
 | `type` | `validation`, `authentication`, `payment`, `permission`, `rate_limit`, `upstream`, `timeout`, or `internal`. |
 | `status` | HTTP status of the failure. |
 | `message` | What went wrong. |
-| `retryable` | Whether the same call can be retried. |
+| `retryable` | Whether the same call can be retried. Rate-limit errors are always retryable; server errors and timeouts are retryable only for idempotent tools. |
 | `retry_after_seconds` | Seconds to wait before retrying, when known. |
 
 A failed paid call is not retried for you. Check `retryable` before you send it again. For status codes across all AIsa APIs, see [Errors](/api-reference/errors).
