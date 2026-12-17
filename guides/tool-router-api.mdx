@@ -1,0 +1,271 @@
+---
+title: "Tool Router API"
+sidebarTitle: "Tool Router API"
+icon: "route"
+description: "Search, inspect, quote, and run AIsa tools over plain HTTP: the same four steps the MCP server and the CLI use."
+---
+
+The Tool Router API is the HTTP form of AIsa's tool workflow: find a tool for a task, read its schema, price the exact calls, then run them. Use it when your code needs that workflow without an MCP client. The [MCP server](/agent-quickstart) and the [CLI](/get-started/cli) run the same four operations.
+
+Base URL:
+
+```txt
+https://tools.aisa.one
+```
+
+Send Tool Router requests to `tools.aisa.one`. `api.aisa.one` serves models and data APIs, not `/v1/tool-router/` paths.
+
+| Operation | Endpoint | Credential | Billed | MCP tool / CLI command |
+| --- | --- | --- | --- | --- |
+| [Search tools](#search-tools) | `POST /v1/tool-router/aisa-search-tool` | None | Free | `search` / `aisa search` |
+| [Get tool schemas](#get-tool-schemas) | `POST /v1/tool-router/aisa-batch-get-schema` | None | Free | `batch_get_schema` (also `get_details`) / `aisa schema` |
+| [Quote calls](#quote-calls) | `POST /v1/tool-router/aisa-batch-quote` | API key | Free | `batch_quote` / `aisa quote` |
+| [Run calls](#run-calls) | `POST /v1/tool-router/aisa-batch-use` | API key | Per call | `batch_use` / `aisa call` |
+
+## Workflow
+
+1. **Search** with the task in plain English. Keep the returned `session_id` and `search_id`.
+2. **Get schemas** for the tools you picked when a candidate has `has_full_schema: false`.
+3. **Quote** the exact calls. Quotes never run anything and never debit your balance.
+4. **Run** the same calls after review. Re-quote first if the tools or arguments change.
+
+The rule for when a quoted call may run without asking (`auto_execute_eligible` and your spend rule) is in [Quote calls](#quote-calls). For the general quote, review, then execute flow, see [Billing & Credits](/guides/pricing#quote-review-then-execute).
+
+## Conventions
+
+- **Requests:** every endpoint is `POST` with a JSON body and `Content-Type: application/json`.
+- **Credential:** quote and run need `Authorization: Bearer $AISA_API_KEY`; without it they return `401` with `authentication_required`. The key is checked for each call by the API that runs it, so a rejected key or an insufficient balance appears as a per-call error in `results`. Search and schema lookups need no credential, and a credential sent to them is not checked.
+- **Sessions:** search returns a `session_id`. Send it in every later request for the same task. It holds letters, digits, `_`, and `-`, up to 128 characters. Omitting it, or sending an empty string, starts a new session; `null` is rejected.
+- **Request IDs:** every response carries a server-generated `X-Request-ID` header; a request ID you send is not used. Each call in a batch also has its own `request_id`. Include them when you contact support.
+- **Rate limits:** `429` responses carry `Retry-After` in seconds.
+
+### Building call arguments
+
+Build `arguments` from the tool's `arguments_schema`, not from its argument names alone:
+
+- Path, query, and header parameters are top-level keys of `arguments`.
+- A JSON request body goes in `arguments.body` as one object, for example `{"id": "42", "body": {"name": "A"}}`.
+- For a `multipart/form-data` body, file fields take a public `https` URL, or an array of URLs. Run downloads each file and uploads it; quote never downloads files. Up to 20 files per call, and the whole body is limited to 16 MiB. A URL that cannot be fetched fails that call with a `validation` error before the call is sent.
+
+Unknown top-level arguments and missing required arguments are rejected before any call is sent.
+
+## Search tools
+
+`POST /v1/tool-router/aisa-search-tool` finds executable tools, and sometimes a multi-step plan, for a task. Results are ordered by priority. Search does not return prices; quote the calls to get them.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `query` | string, 1–2000 characters | Yes | The task in plain English. For a multi-step task, send the complete goal first; for a single capability, describe one need. |
+| `session_id` | string | No | Session to continue. Omit it on the first search. |
+| `known_fields` | object | No | Values you already know that help retrieval, such as `{"ticker": "NVDA"}` or a URL or ID. |
+| `provider_filters` | array of strings, up to 50 | No | Exact catalog provider keys that narrow the results, such as `similarweb`. Display names do not match; omit the field if you do not know the exact key. |
+| `limit` | integer, 1–20 | No | Number of tool candidates. Default `10`. |
+
+```bash
+curl -sS https://tools.aisa.one/v1/tool-router/aisa-search-tool \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Latest reported quarterly earnings for a US stock",
+    "known_fields": {"ticker": "NVDA"},
+    "limit": 5
+  }'
+```
+
+Example response, shortened:
+
+```json
+{
+  "session_id": "ses_example",
+  "search_id": "srch_example",
+  "plan": null,
+  "tools": [
+    {
+      "tool": "get_financial_earnings",
+      "summary": "Get Earnings Data",
+      "has_full_schema": true,
+      "arguments_schema": {
+        "type": "object",
+        "required": ["ticker"],
+        "properties": {"ticker": {"type": "string"}}
+      }
+    }
+  ],
+  "next_steps_guidance": ["..."]
+}
+```
+
+| Response field | Description |
+| --- | --- |
+| `session_id` | Session for this task. Send it in later requests. |
+| `search_id` | Identifies this search. Send it with quote and run requests for the tools it returned. |
+| `tools` | Candidates in priority order. See the fields below. |
+| `plan` | A plan for a multi-step goal, or `null`. See below. |
+| `next_steps_guidance` | Instructions for the next request. |
+
+Each entry in `tools`:
+
+| Field | Description |
+| --- | --- |
+| `tool` | Exact tool name to use in schema, quote, and run requests. |
+| `summary` | Short summary, up to 200 characters. |
+| `description` | Longer description, up to 1000 characters. Omitted when empty or equal to `summary`. |
+| `has_full_schema` | `true` when `arguments_schema` is included. `false` when only `arguments_name_list` is included; get the schema before you quote. |
+| `arguments_schema` | JSON Schema for `arguments`. Present only when `has_full_schema` is `true`. |
+| `arguments_name_list` | Top-level argument names only. Present only when `has_full_schema` is `false`, and not enough to build arguments. |
+
+When a full response would exceed about 12,000 characters, every candidate comes back with `arguments_name_list` instead of `arguments_schema`.
+
+A `plan` describes how to reach a goal that needs several tools:
+
+| Field | Description |
+| --- | --- |
+| `plan_ref` | Plan identifier. |
+| `canonical_use_case` | The goal the plan addresses. |
+| `description` | Purpose, scope, and expected outcome. Check it before following the steps. |
+| `recommended_steps` | Steps in natural language, with prerequisites, conditions, and fallbacks. Follow the dependencies and conditions they state, not list order; `[Parallel: group]` marks steps that can run side by side. |
+| `known_pitfalls` | Tool-specific cautions. |
+| `primary_tools`, `related_tools` | Tool names that refer to entries in `tools`. |
+
+A plan can cover only part of a request. Compare `canonical_use_case` and `description` with the task, and search again for any part the plan does not cover.
+
+## Get tool schemas
+
+`POST /v1/tool-router/aisa-batch-get-schema` returns the schemas of up to 20 tools in one request.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `tools` | array of strings, 1–20, unique | Yes | Exact tool names from search. |
+| `session_id` | string | No | Session from search. |
+| `include_arguments_schema` | boolean | No | Return each tool's `arguments_schema`. Default `true`. |
+| `include_response_schema` | boolean | No | Return each tool's `response_schema`. Default `false`. |
+
+At least one of the two `include_` fields must be `true`; otherwise the request fails with `400`.
+
+```bash
+curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-get-schema \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "ses_example", "tools": ["get_financial_earnings"]}'
+```
+
+The response has `session_id`, `total_count`, `success_count`, `error_count`, `next_steps_guidance`, and `tools`: an object with one entry for every requested name.
+
+| Field in each entry | Description |
+| --- | --- |
+| `successful` | `false` when the tool is missing or unavailable. The entry then holds only `error`, with `code` `not_found` or `invalid` and a `message`. |
+| `arguments_schema` | JSON Schema for `arguments`. |
+| `response_schema` | JSON Schema of the response, when requested. |
+| `execution_supported` | `false` when the tool is documented for discovery only and cannot be quoted or run here; `execution_unsupported_reason` says why. |
+| `runtime_availability` | `enabled`, `disabled`, or `unknown`. `unknown` means live status could not be confirmed in time; quote and run check it again. |
+| `read_only`, `idempotent`, `side_effects` | What running the tool changes. |
+| `known_pitfalls` | Tool-specific cautions. |
+
+## Quote calls
+
+`POST /v1/tool-router/aisa-batch-quote` prices up to 20 calls without running them. It takes the same body as [run](#run-calls), applies the same batch checks, and requires an API key.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calls` | array, 1–20 | Yes | The calls to price. Each has `call_id`, `tool`, and `arguments`. |
+| `calls[].call_id` | string, 1–128 characters | Yes | Your ID for the call, unique within the batch. Results use it. |
+| `calls[].tool` | string | Yes | Exact tool name. |
+| `calls[].arguments` | object | Yes | Arguments that match the tool's `arguments_schema`. See [Building call arguments](#building-call-arguments). |
+| `session_id` | string | No | Session from search. |
+| `search_id` | string | No | The search that returned these tools. |
+
+```bash
+curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-quote \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "ses_example",
+    "search_id": "srch_example",
+    "calls": [
+      {"call_id": "c1", "tool": "get_financial_earnings", "arguments": {"ticker": "NVDA"}}
+    ]
+  }'
+```
+
+The response uses the run response format below. For each successful call, `data` is a `cost_estimate` object ([Billing & Credits](/guides/pricing#cost-estimates-quotes-and-charges)). A quote is a price observation: it does not reserve funds, authorize a run, or state the final charge. Two more fields appear only on quote responses:
+
+| Field | Description |
+| --- | --- |
+| `auto_execute_threshold_micros_usd` | The amount, in micro-USD, under which calls may run without another confirmation. It comes from your account's spend rule in [Console → Billing](/guides/dashboard/overview#billing), or a default when no rule is set or it cannot be read. `0` turns automatic runs off. |
+| `auto_execute_eligible` | `true` when at least one call quoted successfully, every successful quote has a USD price, and their highest known total is at or below the threshold. A successful quote in another currency or without a price makes it `false`. |
+
+Calls whose quote failed are not covered by `auto_execute_eligible`. It only removes the extra cost confirmation, and it does not override a user who asked not to run anything, a narrower scope, or a smaller budget.
+
+## Run calls
+
+`POST /v1/tool-router/aisa-batch-use` runs up to 20 independent calls. It requires an API key, and each call is billed. The body is the same as for [quote](#quote-calls).
+
+```bash
+curl -sS https://tools.aisa.one/v1/tool-router/aisa-batch-use \
+  -H "Authorization: Bearer $AISA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "ses_example",
+    "search_id": "srch_example",
+    "calls": [
+      {"call_id": "c1", "tool": "get_financial_earnings", "arguments": {"ticker": "NVDA"}}
+    ]
+  }'
+```
+
+- The whole batch is checked before any call is sent. A missing or duplicate `call_id`, a tool that is not published or cannot run here, or invalid arguments fail the request with `400`, and nothing runs. A tool whose live status is not confirmed as enabled fails the request with a retryable `503`.
+- Calls run concurrently. A call cannot use another call's output in the same batch; send dependent calls in a later batch.
+- The response is `200` even when some calls fail. Check `successful` on each result before you use `data`.
+
+The response has `session_id`, `batch_id`, `total_count`, `success_count`, `error_count`, `results`, and `next_steps_guidance`. Each entry in `results`:
+
+| Field | Description |
+| --- | --- |
+| `call_id`, `tool` | The call this result answers. |
+| `successful` | Whether the call succeeded. |
+| `data` | The tool's response. |
+| `error` | Why the call failed. See [Errors](#errors). |
+| `request_id` | ID of this call. |
+| `upstream_status` | HTTP status returned when the call was sent. |
+| `customer_cost_micros_usd` | What the call cost you, in micro-USD. Omitted when the cost was not reported; that means unknown, not free. |
+| `next_calls` | Follow-up calls the tool's contract links from this response, such as reading the result of a submitted task. Each has `tool`, `arguments` already filled in from the response, and a `description`. Quote and run them like any other call. |
+
+The `X-AISA-Customer-Cost-Micros-USD` response header reports the total charge in micro-USD across all calls, failed calls included. It is present only when every call reported its charge, and `0` when every reported charge is zero. See [Billing & Credits](/guides/pricing#cost-estimates-quotes-and-charges).
+
+## Errors
+
+A request that fails as a whole returns a non-`200` status and this body:
+
+```json
+{
+  "session_id": "ses_example",
+  "request_id": "req_example",
+  "error": {
+    "code": "invalid_arguments",
+    "message": "calls[0].tool is not published",
+    "details": {"tool": "example_tool"},
+    "retryable": false
+  }
+}
+```
+
+| Status | When |
+| --- | --- |
+| `400` | The body or arguments are invalid (`invalid_request`, `invalid_arguments`). |
+| `401` | Quote or run was sent without a Bearer credential (`authentication_required`). |
+| `402` | Balance or payment prevents the request (`payment_required`). |
+| `403` | The credential cannot use the requested tool (`forbidden`). |
+| `429` | Too many requests (`rate_limited`). Wait for `Retry-After`. |
+| `503` | The service, a dependency, or a requested tool is not available right now (`service_unavailable`). |
+
+`error.code` can also be `invalid_credentials`, `not_found`, `conflict`, `upstream_error`, or `internal_error`. Retry only when `retryable` is `true`.
+
+In quote and run, a single call can fail inside a `200` response. Its `error` has:
+
+| Field | Description |
+| --- | --- |
+| `type` | `validation`, `authentication`, `payment`, `permission`, `rate_limit`, `upstream`, `timeout`, or `internal`. |
+| `status` | HTTP status of the failure. |
+| `message` | What went wrong. |
+| `retryable` | Whether the same call can be retried. |
+| `retry_after_seconds` | Seconds to wait before retrying, when known. |
+
+A failed paid call is not retried for you. Check `retryable` before you send it again. For status codes across all AIsa APIs, see [Errors](/api-reference/errors).
