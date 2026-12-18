@@ -216,6 +216,16 @@ class PublicationWorkflowTests(unittest.TestCase):
                             self.assertNotEqual(result.returncode, 0)
                             self.assertEqual(calls, '')
 
+    def test_publication_refreshes_and_checks_navigation_after_rendering(self):
+        names = list(self.steps)
+        name = 'Refresh and test generated API navigation'
+        self.assertLess(names.index('Render Tasks from the same immutable Runtime release'), names.index(name))
+        self.assertLess(names.index(name), names.index('Check formal artifact readiness before publication'))
+        step = self.steps[name]
+        self.assertEqual(step['if'], "steps.pull.outputs.available == 'true'")
+        self.assertLess(step['run'].index('python scripts/regroup_api_reference.py'),
+                        step['run'].index('python -m unittest discover -s scripts/tests -p test_api_nav_groups.py'))
+
     def test_canonical_skips_only_recomposition_and_keeps_publication_gates(self):
         self.assertIn("steps.runtime_mode.outputs.mode == 'facts'", self.steps['Consolidate generated contracts']['if'])
         self.assertIn('runtime_publication.py mode', self.steps['Select the verified Runtime publication mode']['run'])

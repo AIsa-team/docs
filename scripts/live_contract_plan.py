@@ -6,7 +6,7 @@ The input key combines three hashes, so a tick with nothing new is a no-op:
   /public/api-contract/current, excluding generation and other metadata;
 - the live category content, excluding cache and provider update timestamps;
 - Docs' own generator inputs: every tracked file except the generated mirror
-  outputs, with openapi/registry.yaml counted as an input.
+  outputs, with the registry and navigation rules counted as inputs.
 
 Network failures are retried and then reported with exit status 2, so the
 workflow can warn and try again on the next tick.
@@ -26,12 +26,12 @@ CURRENT = '/public/api-contract/current'
 CATEGORY = '/info/apis/category'
 HEX64 = re.compile(r'[0-9a-f]{64}')
 # Paths the compose job writes and commits. Everything else that Git tracks is a
-# generator input; registry.yaml is both and counts as an input.
+# generator input. Keep registry and navigation rules even under openapi/.
 OUTPUTS = ('openapi/', 'api-reference/', 'zh/api-reference/', 'docs.json', 'llms.txt',
            'openapi.yaml', 'docs/publication/', 'discovery/payment-evidence.json',
            'discovery/openapi.json', 'tasks/', 'zh/tasks/', 'docs/task-runtime.json',
            'openapi-public/')
-INPUT_OVERRIDES = ('openapi/registry.yaml',)
+INPUT_OVERRIDES = ('openapi/registry.yaml', 'openapi/nav-groups.json')
 MAX_BYTES = 16 << 20
 
 

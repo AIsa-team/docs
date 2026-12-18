@@ -101,7 +101,8 @@ class DocsInputTests(unittest.TestCase):
                      'docs/task-runtime.json', 'openapi-public/openapi.json',
                      'openapi-public/openapi.yaml', 'openapi-public/zh/example.json'):
             self.assertFalse(plan.is_input(path), path)
-        for path in ('openapi/registry.yaml', 'scripts/canonical_import.py', 'translations/openapi-zh.json',
+        for path in ('openapi/registry.yaml', 'openapi/nav-groups.json', 'scripts/canonical_import.py',
+                     'translations/openapi-zh.json',
                      'docs/human-api-retirements.json', 'README.md'):
             self.assertTrue(plan.is_input(path), path)
 

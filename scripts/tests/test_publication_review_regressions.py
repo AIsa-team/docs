@@ -179,8 +179,14 @@ class PublicationRaceTests(unittest.TestCase):
     def test_unchanged_main_publishes_exact_assessed_graph(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); _, candidate = self.setup_checkout(root)
+            cards = ('resources/data-apis.mdx', 'zh/resources/data-apis.mdx')
+            for page in cards:
+                (candidate / page).parent.mkdir(parents=True, exist_ok=True)
+                (candidate / page).write_text('updated cards\n')
             result = self.publish(candidate, root)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for page in cards:
+                self.assertEqual(self.git(root, '--git-dir=remote.git', 'show', 'main:' + page), 'updated cards')
             published = self.git(root, '--git-dir=remote.git', 'rev-parse', 'main')
             self.assertEqual(published, self.git(candidate, 'rev-parse', 'HEAD'))
             self.assertEqual(self.git(root, '--git-dir=remote.git', 'show', 'main:openapi/example.json'), 'assessed candidate')
