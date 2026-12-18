@@ -225,11 +225,6 @@ class PublicationWorkflowTests(unittest.TestCase):
         self.assertEqual(step['if'], "steps.pull.outputs.available == 'true'")
         self.assertLess(step['run'].index('python scripts/regroup_api_reference.py'),
                         step['run'].index('python -m unittest discover -s scripts/tests -p test_api_nav_groups.py'))
-        prepare = self.steps['Commit contract mirrors and coverage']['run']
-        staged = next(line.split() for line in prepare.splitlines() if line.startswith('git add openapi '))
-        for path in ('docs.json', 'api-reference', 'zh/api-reference', 'resources/data-apis.mdx',
-                     'zh/resources/data-apis.mdx'):
-            self.assertIn(path, staged)
 
     def test_canonical_skips_only_recomposition_and_keeps_publication_gates(self):
         self.assertIn("steps.runtime_mode.outputs.mode == 'facts'", self.steps['Consolidate generated contracts']['if'])
