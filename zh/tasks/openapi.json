@@ -4,10 +4,10 @@
     "title": "AIsa Tasks",
     "version": "1",
     "x-aisa-runtime-release": {
-      "artifact_revision": "1693faed9127bda6ef2b749a3d5e987ec71f49e9c061e3f146674135ce5da29e",
-      "compiler_revision": "e332c318ec8e428ae05361024e13d467e748b91d",
-      "source_digest": "ed36ca781d5135edcca0bf555f5b0b5794ace2b9e7b7f28071d444fef4ce4ff4",
-      "generation": 8556
+      "artifact_revision": "ed16aa1522fbec76b0103f89799b3efceeca90ecf1dd5e6d700033ba296dbd4b",
+      "compiler_revision": "c84114b328f631e4ec1a6b45b09faefae9b64eae",
+      "source_digest": "c5677be51f28da10c427ba2dec63b5e2f780104dd16e8bce2750fb10c4c9d422",
+      "generation": 8566
     }
   },
   "servers": [
@@ -59100,6 +59100,913 @@
         ],
         "type": "object"
       },
+      "company.list_phones_request": {
+        "type": "object",
+        "required": [
+          "input"
+        ],
+        "properties": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "company_domain": {
+                "type": "string",
+                "maxLength": 253,
+                "description": "公司网站域名（例如 paodourado.com.br）；传入 URL 时取其主机名。优先于 company_name。"
+              },
+              "company_name": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "公司的登记名称，法定名称或商号均可，重音可省略。须与唯一一家登记公司一致；已知登记编号或域名时请优先提供。"
+              },
+              "country": {
+                "type": "string",
+                "enum": [
+                  "BR"
+                ],
+                "description": "公司所在国家，ISO 3166-1 两位代码：BR（巴西）。"
+              },
+              "registration_number": {
+                "type": "string",
+                "maxLength": 20,
+                "description": "公司的官方登记编号：BR 为机构的 14 位 CNPJ（例如 11.222.333/0001-81，点、斜杠和连字符可省略）。优先于 company_domain 和 company_name。"
+              }
+            },
+            "required": [
+              "country"
+            ]
+          }
+        }
+      },
+      "company.list_phones_response": {
+        "additionalProperties": false,
+        "properties": {
+          "meta": {
+            "additionalProperties": false,
+            "properties": {
+              "approximate_fields": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "delivered": {
+                "type": "boolean"
+              },
+              "missing_fields": {
+                "additionalProperties": {
+                  "description": "A stable missing-field reason, or distinct reasons separated by '; '. Unrecognized internal diagnostics are reported as unspecified.",
+                  "pattern": "^(not_returned|not_supported|unparseable|continuation_failed|reference_identity_unverifiable|page_limit_reached|report_part_failed|some_account_identities_unusable|some_creators_unanalyzed|insufficient_analyzable_creators|pagination_not_reported|page_or_item_limit_reached|some_distributions_unusable|quote_not_usable|quote_availability_not_returned|quote_price_not_returned|unspecified)(; (not_returned|not_supported|unparseable|continuation_failed|reference_identity_unverifiable|page_limit_reached|report_part_failed|some_account_identities_unusable|some_creators_unanalyzed|insufficient_analyzable_creators|pagination_not_reported|page_or_item_limit_reached|some_distributions_unusable|quote_not_usable|quote_availability_not_returned|quote_price_not_returned|unspecified))*$",
+                  "type": "string"
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "missing_fields",
+              "approximate_fields",
+              "delivered"
+            ],
+            "type": "object"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "company_domain": {
+                        "description": "公司网站的小写裸域名（已知时）。",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "company_name": {
+                        "description": "公司对外使用的名称，没有时为法定名称。",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "country": {
+                        "description": "公司所在国家的 ISO 3166-1 两位代码。",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "phone": {
+                        "description": "最可能联系到公司的号码（E.164），即 phones 的第一个。",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "phone_type": {
+                        "description": "phone 的线路类型。",
+                        "enum": [
+                          "mobile",
+                          "landline",
+                          "toll_free",
+                          "voip",
+                          "other",
+                          "unknown",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "phones": {
+                        "description": "公司当前公开的全部号码，最可能联系到公司的在前；已不再公开的号码不返回。",
+                        "items": {
+                          "properties": {
+                            "confidence": {
+                              "description": "该号码能联系到公司的置信度，0..1。高于 0.8 较可靠；低于 0.4 建议先核实。",
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "found_on": {
+                              "description": "号码出现的位置：registry（公司自己的登记申报）、website（公司网站）、map（公开地图商户信息）或 web（本次请求在网上找到）。",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": [
+                                "array",
+                                "null"
+                              ]
+                            },
+                            "last_seen_on": {
+                              "description": "最近一次看到公司公开该号码的日期，YYYY-MM-DD。",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "line_status": {
+                              "description": "移动网络最近一次对该线路的反馈（检测过时）。",
+                              "enum": [
+                                "connected",
+                                "absent",
+                                "not_in_service",
+                                null
+                              ],
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "messaging": {
+                              "description": "该号码在即时通讯应用上的账号情况（最近一次检测结果）。从未检测过的应用不列出。",
+                              "items": {
+                                "properties": {
+                                  "app": {
+                                    "description": "即时通讯应用。",
+                                    "enum": [
+                                      "whatsapp"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "business": {
+                                    "description": "该账号是否为商业账号（已知时）。",
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "checked_at": {
+                                    "description": "最近一次在该应用上检测的时间，RFC 3339 UTC。",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "registered": {
+                                    "description": "该号码在此应用上是否有账号。",
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "app",
+                                  "registered",
+                                  "business",
+                                  "checked_at"
+                                ],
+                                "type": "object"
+                              },
+                              "type": [
+                                "array",
+                                "null"
+                              ]
+                            },
+                            "number": {
+                              "description": "E.164 格式的电话号码。",
+                              "type": "string"
+                            },
+                            "shared": {
+                              "description": "五家及以上公司公开了同一号码时为 true，多半是会计或其他中介的号码。",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": {
+                              "description": "按编号计划判断的线路类型；无法判断时为 unknown。",
+                              "enum": [
+                                "mobile",
+                                "landline",
+                                "toll_free",
+                                "voip",
+                                "other",
+                                "unknown",
+                                null
+                              ],
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "type",
+                            "confidence",
+                            "found_on",
+                            "shared",
+                            "line_status",
+                            "messaging",
+                            "last_seen_on"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
+                      "registration_number": {
+                        "description": "机构的官方登记编号（已知时；BR 为 14 位 CNPJ）。",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "company_name",
+                      "company_domain",
+                      "country",
+                      "registration_number",
+                      "phone",
+                      "phone_type",
+                      "phones"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "by_source": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "result": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "company_domain": {
+                                      "description": "公司网站的小写裸域名（已知时）。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "company_name": {
+                                      "description": "公司对外使用的名称，没有时为法定名称。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "country": {
+                                      "description": "公司所在国家的 ISO 3166-1 两位代码。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "phone": {
+                                      "description": "最可能联系到公司的号码（E.164），即 phones 的第一个。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "phone_type": {
+                                      "description": "phone 的线路类型。",
+                                      "enum": [
+                                        "mobile",
+                                        "landline",
+                                        "toll_free",
+                                        "voip",
+                                        "other",
+                                        "unknown",
+                                        null
+                                      ],
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "phones": {
+                                      "description": "公司当前公开的全部号码，最可能联系到公司的在前；已不再公开的号码不返回。",
+                                      "items": {
+                                        "properties": {
+                                          "confidence": {
+                                            "description": "该号码能联系到公司的置信度，0..1。高于 0.8 较可靠；低于 0.4 建议先核实。",
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "found_on": {
+                                            "description": "号码出现的位置：registry（公司自己的登记申报）、website（公司网站）、map（公开地图商户信息）或 web（本次请求在网上找到）。",
+                                            "items": {
+                                              "type": "string"
+                                            },
+                                            "type": [
+                                              "array",
+                                              "null"
+                                            ]
+                                          },
+                                          "last_seen_on": {
+                                            "description": "最近一次看到公司公开该号码的日期，YYYY-MM-DD。",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "line_status": {
+                                            "description": "移动网络最近一次对该线路的反馈（检测过时）。",
+                                            "enum": [
+                                              "connected",
+                                              "absent",
+                                              "not_in_service",
+                                              null
+                                            ],
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "messaging": {
+                                            "description": "该号码在即时通讯应用上的账号情况（最近一次检测结果）。从未检测过的应用不列出。",
+                                            "items": {
+                                              "properties": {
+                                                "app": {
+                                                  "description": "即时通讯应用。",
+                                                  "enum": [
+                                                    "whatsapp"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "business": {
+                                                  "description": "该账号是否为商业账号（已知时）。",
+                                                  "type": [
+                                                    "boolean",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "checked_at": {
+                                                  "description": "最近一次在该应用上检测的时间，RFC 3339 UTC。",
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "registered": {
+                                                  "description": "该号码在此应用上是否有账号。",
+                                                  "type": "boolean"
+                                                }
+                                              },
+                                              "required": [
+                                                "app",
+                                                "registered",
+                                                "business",
+                                                "checked_at"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            "type": [
+                                              "array",
+                                              "null"
+                                            ]
+                                          },
+                                          "number": {
+                                            "description": "E.164 格式的电话号码。",
+                                            "type": "string"
+                                          },
+                                          "shared": {
+                                            "description": "五家及以上公司公开了同一号码时为 true，多半是会计或其他中介的号码。",
+                                            "type": [
+                                              "boolean",
+                                              "null"
+                                            ]
+                                          },
+                                          "type": {
+                                            "description": "按编号计划判断的线路类型；无法判断时为 unknown。",
+                                            "enum": [
+                                              "mobile",
+                                              "landline",
+                                              "toll_free",
+                                              "voip",
+                                              "other",
+                                              "unknown",
+                                              null
+                                            ],
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "number",
+                                          "type",
+                                          "confidence",
+                                          "found_on",
+                                          "shared",
+                                          "line_status",
+                                          "messaging",
+                                          "last_seen_on"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "registration_number": {
+                                      "description": "机构的官方登记编号（已知时；BR 为 14 位 CNPJ）。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "company_name",
+                                    "company_domain",
+                                    "country",
+                                    "registration_number",
+                                    "phone",
+                                    "phone_type",
+                                    "phones"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "status": {
+                              "enum": [
+                                "found",
+                                "partial",
+                                "not_found",
+                                "failed"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "result"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "by_source"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "checked_count": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "failed_count": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "hit": {
+                        "type": "boolean"
+                      },
+                      "matches": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "result": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "company_domain": {
+                                      "description": "公司网站的小写裸域名（已知时）。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "company_name": {
+                                      "description": "公司对外使用的名称，没有时为法定名称。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "country": {
+                                      "description": "公司所在国家的 ISO 3166-1 两位代码。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "phone": {
+                                      "description": "最可能联系到公司的号码（E.164），即 phones 的第一个。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "phone_type": {
+                                      "description": "phone 的线路类型。",
+                                      "enum": [
+                                        "mobile",
+                                        "landline",
+                                        "toll_free",
+                                        "voip",
+                                        "other",
+                                        "unknown",
+                                        null
+                                      ],
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "phones": {
+                                      "description": "公司当前公开的全部号码，最可能联系到公司的在前；已不再公开的号码不返回。",
+                                      "items": {
+                                        "properties": {
+                                          "confidence": {
+                                            "description": "该号码能联系到公司的置信度，0..1。高于 0.8 较可靠；低于 0.4 建议先核实。",
+                                            "type": [
+                                              "number",
+                                              "null"
+                                            ]
+                                          },
+                                          "found_on": {
+                                            "description": "号码出现的位置：registry（公司自己的登记申报）、website（公司网站）、map（公开地图商户信息）或 web（本次请求在网上找到）。",
+                                            "items": {
+                                              "type": "string"
+                                            },
+                                            "type": [
+                                              "array",
+                                              "null"
+                                            ]
+                                          },
+                                          "last_seen_on": {
+                                            "description": "最近一次看到公司公开该号码的日期，YYYY-MM-DD。",
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "line_status": {
+                                            "description": "移动网络最近一次对该线路的反馈（检测过时）。",
+                                            "enum": [
+                                              "connected",
+                                              "absent",
+                                              "not_in_service",
+                                              null
+                                            ],
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "messaging": {
+                                            "description": "该号码在即时通讯应用上的账号情况（最近一次检测结果）。从未检测过的应用不列出。",
+                                            "items": {
+                                              "properties": {
+                                                "app": {
+                                                  "description": "即时通讯应用。",
+                                                  "enum": [
+                                                    "whatsapp"
+                                                  ],
+                                                  "type": "string"
+                                                },
+                                                "business": {
+                                                  "description": "该账号是否为商业账号（已知时）。",
+                                                  "type": [
+                                                    "boolean",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "checked_at": {
+                                                  "description": "最近一次在该应用上检测的时间，RFC 3339 UTC。",
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "registered": {
+                                                  "description": "该号码在此应用上是否有账号。",
+                                                  "type": "boolean"
+                                                }
+                                              },
+                                              "required": [
+                                                "app",
+                                                "registered",
+                                                "business",
+                                                "checked_at"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            "type": [
+                                              "array",
+                                              "null"
+                                            ]
+                                          },
+                                          "number": {
+                                            "description": "E.164 格式的电话号码。",
+                                            "type": "string"
+                                          },
+                                          "shared": {
+                                            "description": "五家及以上公司公开了同一号码时为 true，多半是会计或其他中介的号码。",
+                                            "type": [
+                                              "boolean",
+                                              "null"
+                                            ]
+                                          },
+                                          "type": {
+                                            "description": "按编号计划判断的线路类型；无法判断时为 unknown。",
+                                            "enum": [
+                                              "mobile",
+                                              "landline",
+                                              "toll_free",
+                                              "voip",
+                                              "other",
+                                              "unknown",
+                                              null
+                                            ],
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "number",
+                                          "type",
+                                          "confidence",
+                                          "found_on",
+                                          "shared",
+                                          "line_status",
+                                          "messaging",
+                                          "last_seen_on"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    },
+                                    "registration_number": {
+                                      "description": "机构的官方登记编号（已知时；BR 为 14 位 CNPJ）。",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "company_name",
+                                    "company_domain",
+                                    "country",
+                                    "registration_number",
+                                    "phone",
+                                    "phone_type",
+                                    "phones"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "status": {
+                              "enum": [
+                                "found",
+                                "partial",
+                                "not_found",
+                                "failed"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "result"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "hit",
+                      "checked_count",
+                      "failed_count",
+                      "matches"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "found",
+              "partial",
+              "not_found"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "const": "company.list_phones"
+          },
+          "version": {
+            "const": 1
+          }
+        },
+        "required": [
+          "task",
+          "version",
+          "status",
+          "result",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "company.list_phones_error": {
+        "$ref": "#/components/schemas/company.list_phones_error.0_Error",
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "company.list_phones_error.1_ErrorDetail": {
+        "additionalProperties": false,
+        "else": {
+          "properties": {
+            "retryable": {
+              "const": false
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "retry_hint": {
+              "const": "after_delay"
+            }
+          }
+        },
+        "properties": {
+          "code": {
+            "enum": [
+              "invalid_request",
+              "invalid_input",
+              "unsupported_route",
+              "unsupported_capability",
+              "unsupported_identity",
+              "provider_rejected_input",
+              "invalid_cost_mode",
+              "cost_quote_payment_unsupported",
+              "cost_quote_unsupported",
+              "unpriced_request_value",
+              "missing_api_key",
+              "invalid_api_key",
+              "api_key_disabled",
+              "expired_api_key",
+              "unauthorized",
+              "forbidden",
+              "user_disabled",
+              "ip_not_allowed",
+              "api_key_access_denied",
+              "estimated_price_exceeds_max_price",
+              "insufficient_api_key_balance",
+              "insufficient_wallet_balance",
+              "recharge_required",
+              "task_not_found",
+              "endpoint_not_found",
+              "request_in_progress",
+              "request_already_completed",
+              "idempotency_conflict",
+              "request_id_conflict",
+              "request_too_large",
+              "method_not_allowed",
+              "rate_limit_exceeded",
+              "internal_error",
+              "service_unavailable"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "param": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "request_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "retry_hint": {
+            "enum": [
+              "never",
+              "after_delay",
+              "reconcile_first"
+            ],
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "similar_tasks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id",
+          "retryable",
+          "retry_hint"
+        ],
+        "then": {
+          "properties": {
+            "retryable": {
+              "const": true
+            }
+          }
+        },
+        "type": "object"
+      },
+      "company.list_phones_error.0_Error": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/company.list_phones_error.1_ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
       "company.list_products_request": {
         "type": "object",
         "required": [
@@ -59697,11 +60604,12 @@
               "company_name": {
                 "type": "string",
                 "maxLength": 240,
-                "description": "登记名称；仅在 gb、us-co、us-ga、us-mo、us-nh、us-ut 与 lei 且未提供 registration_number 时使用。"
+                "description": "登记名称；仅在 gb、us-co、us-ga、us-mo、us-nh、us-ut、br 与 lei 且未提供 registration_number 时使用。br 可用法定名称（razão social）或商号（nome fantasia）。"
               },
               "jurisdiction": {
                 "type": "string",
                 "enum": [
+                  "br",
                   "fr",
                   "gb",
                   "lei",
@@ -59713,12 +60621,12 @@
                   "us-nh",
                   "us-ut"
                 ],
-                "description": "官方登记机关所属法域，小写：gb（英国）、fr（法国）、lv（拉脱维亚）、美国州（us-co 科罗拉多、us-de 特拉华、us-ga 佐治亚、us-mo 密苏里、us-nh 新罕布什尔、us-ut 犹他），或全球 LEI 登记库 lei。"
+                "description": "官方登记机关所属法域，小写：gb（英国）、fr（法国）、lv（拉脱维亚）、美国州（us-co 科罗拉多、us-de 特拉华、us-ga 佐治亚、us-mo 密苏里、us-nh 新罕布什尔、us-ut 犹他）、br（巴西），或全球 LEI 登记库 lei。"
               },
               "registration_number": {
                 "type": "string",
                 "maxLength": 20,
-                "description": "官方登记编号，按法域格式填写：gb 为 8 位公司编号（例如 00445790 或 SC123456，可省略前导零）；fr 为 9 位 SIREN（不是 14 位 SIRET）；lv 为 11 位登记号；us-co 为 11 位 entity ID；us-de 为最多 8 位数字的 file number；us-ga 为 control number，可带 1 个字母加 6 到 8 位数字（例如 H950810 或 0247985）；us-mo 为 charter number，最多 3 个字母加 5 到 10 位数字（例如 LP0000700 或 00123456）；us-nh 为最多 7 位数字的 business ID；us-ut 为 entity number，4 到 8 位数字、连字符和 4 位数字（例如 1433960-0142）；lei 为 20 位 LEI（ISO 17442）。空格会被忽略，字母不区分大小写。"
+                "description": "官方登记编号，按法域格式填写：gb 为 8 位公司编号（例如 00445790 或 SC123456，可省略前导零）；fr 为 9 位 SIREN（不是 14 位 SIRET）；lv 为 11 位登记号；us-co 为 11 位 entity ID；us-de 为最多 8 位数字的 file number；us-ga 为 control number，可带 1 个字母加 6 到 8 位数字（例如 H950810 或 0247985）；us-mo 为 charter number，最多 3 个字母加 5 到 10 位数字（例如 LP0000700 或 00123456）；us-nh 为最多 7 位数字的 business ID；us-ut 为 entity number，4 到 8 位数字、连字符和 4 位数字（例如 1433960-0142）；br 为机构的 14 位 CNPJ（例如 11.222.333/0001-81，点、斜杠和连字符可省略）；lei 为 20 位 LEI（ISO 17442）。空格会被忽略，字母不区分大小写。"
               }
             },
             "required": [
@@ -59796,7 +60704,7 @@
                         "items": {
                           "properties": {
                             "code": {
-                              "description": "登记机关体系下的行业代码（gb 为 SIC，fr 为 NAF）。",
+                              "description": "登记机关体系下的行业代码（gb 为 SIC，fr 为 NAF，br 为 CNAE）。",
                               "type": "string"
                             },
                             "description": {
@@ -59819,7 +60727,7 @@
                         ]
                       },
                       "jurisdiction": {
-                        "description": "登记机关所属法域：gb、fr、lv、美国州（如 us-de），或全球 LEI 登记库 lei。",
+                        "description": "登记机关所属法域：gb、fr、lv、美国州（如 us-de）、br，或全球 LEI 登记库 lei。",
                         "type": [
                           "string",
                           "null"
@@ -59915,7 +60823,7 @@
                                       "items": {
                                         "properties": {
                                           "code": {
-                                            "description": "登记机关体系下的行业代码（gb 为 SIC，fr 为 NAF）。",
+                                            "description": "登记机关体系下的行业代码（gb 为 SIC，fr 为 NAF，br 为 CNAE）。",
                                             "type": "string"
                                           },
                                           "description": {
@@ -59938,7 +60846,7 @@
                                       ]
                                     },
                                     "jurisdiction": {
-                                      "description": "登记机关所属法域：gb、fr、lv、美国州（如 us-de），或全球 LEI 登记库 lei。",
+                                      "description": "登记机关所属法域：gb、fr、lv、美国州（如 us-de）、br，或全球 LEI 登记库 lei。",
                                       "type": [
                                         "string",
                                         "null"
@@ -60074,7 +60982,7 @@
                                       "items": {
                                         "properties": {
                                           "code": {
-                                            "description": "登记机关体系下的行业代码（gb 为 SIC，fr 为 NAF）。",
+                                            "description": "登记机关体系下的行业代码（gb 为 SIC，fr 为 NAF，br 为 CNAE）。",
                                             "type": "string"
                                           },
                                           "description": {
@@ -60097,7 +61005,7 @@
                                       ]
                                     },
                                     "jurisdiction": {
-                                      "description": "登记机关所属法域：gb、fr、lv、美国州（如 us-de），或全球 LEI 登记库 lei。",
+                                      "description": "登记机关所属法域：gb、fr、lv、美国州（如 us-de）、br，或全球 LEI 登记库 lei。",
                                       "type": [
                                         "string",
                                         "null"
@@ -148681,6 +149589,83 @@
         }
       }
     },
+    "/v1/tasks/company.list_phones": {
+      "post": {
+        "operationId": "task_company.list_phones",
+        "summary": "列出公司电话",
+        "description": "列出公司公开的电话号码，最可能联系到公司的在前：每个号码附带线路类型、能联系到公司的置信度、发现位置、是否被多家公司共用（多半是会计的号码），以及在 WhatsApp 等即时通讯应用上的账号情况（最近一次检测结果；本次请求不会拨打或实时检测号码）。可按登记编号、网站域名或登记名称指定公司；返回的公司会与所给标识核对，按名称时须与唯一一家登记公司一致，不一致或无法确定时按未找到处理且不收费。不返回公司员工个人的号码，也不返回公司的登记详情。每家至少有一个号码的公司按固定价计费。",
+        "tags": [
+          "任务"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/company.list_phones_request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功交付或正常查空",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/company.list_phones_response"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误；以实际 HTTP 状态和重试指引为准",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/company.list_phones_error"
+                }
+              }
+            }
+          }
+        },
+        "x-aisa-task": {
+          "version": 1,
+          "status": "beta",
+          "strategy": "auto",
+          "billing": {
+            "mode": "fixed"
+          },
+          "pricing": {
+            "kind": "fixed_success",
+            "revision": 1,
+            "currency": "USD",
+            "unit": "successful_request",
+            "tiers_micros_usd": {
+              "normal": 40000,
+              "svip": 40000,
+              "vip": 40000
+            },
+            "apply_plan_multiplier": false,
+            "plan_policy": {
+              "version": "e70a0959cd1b93b84ae16dffd7a538273ddb9c1d46277b82823c37ff1b6bc0fb",
+              "team_ppm": 1000000,
+              "builder_ppm": 1000000,
+              "payg_ppm": 1000000
+            }
+          }
+        }
+      }
+    },
     "/v1/tasks/company.list_products": {
       "post": {
         "operationId": "task_company.list_products",
@@ -148762,7 +149747,7 @@
       "post": {
         "operationId": "task_company.lookup_registry",
         "summary": "查询工商登记",
-        "description": "按登记编号返回公司在其法域官方登记机关的记录；gb、us-co、us-ga、us-mo、us-nh、us-ut 与 lei 也支持按登记名称查询，名称须与唯一一家登记公司一致。美国各州登记机关写作 us- 加州代码（ISO 3166-2，例如 us-de）；lei 为全球法人机构识别编码（LEI）登记库，只收录拥有 LEI 的机构。",
+        "description": "按登记编号返回公司在其法域官方登记机关的记录；gb、us-co、us-ga、us-mo、us-nh、us-ut、br 与 lei 也支持按登记名称查询，名称须与唯一一家登记公司一致。美国各州登记机关写作 us- 加州代码（ISO 3166-2，例如 us-de）；br 为巴西联邦税务局（Receita Federal）的 CNPJ 登记库；lei 为全球法人机构识别编码（LEI）登记库，只收录拥有 LEI 的机构。",
         "tags": [
           "任务"
         ],
