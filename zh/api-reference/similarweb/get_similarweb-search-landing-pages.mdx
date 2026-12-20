@@ -2,8 +2,8 @@
 title: "Landing Pages"
 openapi: "openapi/zh/similarweb.json GET /apis/v1/similarweb/search/landing-pages"
 x-aisa-operation-id: "get_similarweb_landing_pages"
-description: "Retrieve top search landing pages driving organic or paid traffic to a domain via Similarweb. Filters by country, start_date, end_date, traffic_source, and web_source, returning URLs and traffic share."
-x-aisa-generated-description-sha256: "e5496e1a367c2d086aec96121c77be76d07afa1fb5ec3ce1dcf8925082a4c948"
+description: "Search landing pages. Unavailable measurements are identified in the response metadata."
+x-aisa-generated-description-sha256: "aa41cdca4da0b27dcb228c29b0fc08bdce4903778386914f631086a3fa7932bc"
 noindex: "true" # aisa-contract-status
 ---
 {/* aisa-contract-status:start */}
@@ -57,7 +57,6 @@ noindex: "true" # aisa-contract-status
       "required": false,
       "schema": {
         "default": "ww",
-        "description": "Worldwide data only; values are case-insensitive.",
         "enum": [
           "ww"
         ],
@@ -99,10 +98,16 @@ noindex: "true" # aisa-contract-status
       }
     },
     {
+      "examples": {
+        "default": {
+          "value": "monthly"
+        }
+      },
       "in": "query",
       "name": "granularity",
       "required": false,
       "schema": {
+        "default": "monthly",
         "enum": [
           "monthly"
         ],
@@ -128,10 +133,19 @@ noindex: "true" # aisa-contract-status
       }
     },
     {
+      "examples": {
+        "default": {
+          "value": true
+        }
+      },
       "in": "query",
       "name": "main_domain_only",
       "required": false,
       "schema": {
+        "default": true,
+        "enum": [
+          true
+        ],
         "type": "boolean"
       }
     },
@@ -140,7 +154,7 @@ noindex: "true" # aisa-contract-status
       "name": "offset",
       "required": false,
       "schema": {
-        "maximum": 100000,
+        "maximum": 24,
         "minimum": 0,
         "type": "integer"
       }
@@ -162,21 +176,35 @@ noindex: "true" # aisa-contract-status
       }
     },
     {
+      "examples": {
+        "default": {
+          "value": "organic"
+        }
+      },
       "in": "query",
       "name": "traffic_source",
       "required": false,
       "schema": {
+        "default": "organic",
+        "enum": [
+          "organic",
+          "paid"
+        ],
         "type": "string"
       }
     },
     {
+      "examples": {
+        "default": {
+          "value": "total"
+        }
+      },
       "in": "query",
       "name": "web_source",
       "required": false,
       "schema": {
+        "default": "total",
         "enum": [
-          "desktop",
-          "mobile_web",
           "total"
         ],
         "type": "string"
@@ -207,6 +235,10 @@ noindex: "true" # aisa-contract-status
 
 ### 请求约束与用量说明
 
-- country 仅支持 ww，默认值为 ww；不支持州级筛选。
+- Use the same month within the report period for start&#95;date and end&#95;date to retrieve the landing pages ranked for that month. Some months may have no ranking for the requested page. The sum of limit and offset cannot exceed 25.
+- The country and device in meta.request describe the requested scope. If Similarweb omits the actual country or device, the delivered scope is unconfirmed. Verify coverage before publishing a worldwide or all-device comparison.
+- Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period&#95;unavailable includes its first and last months in error.available&#95;period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no&#95;data at no charge.
+- Fields without supporting data can be null and are listed in meta.missing&#95;fields.
+- A successful report is billed at the verified cost of this request.
 
 {/* aisa-contract-details:end */}

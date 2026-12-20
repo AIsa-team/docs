@@ -2,8 +2,8 @@
 title: "Marketing Channel Sources"
 openapi: "openapi/zh/similarweb.json GET /apis/v1/similarweb/website/marketing-channel-sources-legacy"
 x-aisa-operation-id: "get_similarweb_marketing_channel_sources_legacy"
-description: "Break down website traffic by marketing acquisition channel for a domain via Similarweb. Filters by country, start_date, end_date, granularity, and web_source, returning search, direct, social, and referral shares."
-x-aisa-generated-description-sha256: "72b57d81d38daf1aa34f52d80e1b9a303f0849b3c85e95cdca7aa58afc5bf252"
+description: "Monthly channel visits. Unavailable measurements are identified in the response metadata."
+x-aisa-generated-description-sha256: "974bedcfe024b79f3ed2db04854be1a80a5e839ce02e096da6ab6db895893c6d"
 noindex: "true" # aisa-contract-status
 ---
 {/* aisa-contract-status:start */}
@@ -54,7 +54,6 @@ noindex: "true" # aisa-contract-status
       "required": false,
       "schema": {
         "default": "ww",
-        "description": "Worldwide data only; values are case-insensitive.",
         "enum": [
           "ww"
         ],
@@ -123,6 +122,9 @@ noindex: "true" # aisa-contract-status
       "required": false,
       "schema": {
         "default": true,
+        "enum": [
+          true
+        ],
         "type": "boolean"
       }
     },
@@ -143,13 +145,17 @@ noindex: "true" # aisa-contract-status
       }
     },
     {
+      "examples": {
+        "default": {
+          "value": "total"
+        }
+      },
       "in": "query",
       "name": "web_source",
       "required": false,
       "schema": {
+        "default": "total",
         "enum": [
-          "desktop",
-          "mobile_web",
           "total"
         ],
         "type": "string"
@@ -180,6 +186,11 @@ noindex: "true" # aisa-contract-status
 
 ### 请求约束与用量说明
 
-- country 仅支持 ww，默认值为 ww；不支持州级筛选。
+- Use YYYY-MM for start&#95;date and end&#95;date. Each requested month must be present. A current or future end&#95;date returns HTTP 400 before the report is requested and incurs no charge. The report uses the V5 traffic-channels taxonomy (10 possible channel categories). Social can be split into Organic Social and Paid Social, and Gen AI and Affiliates can appear as separate channels. Read meta.channel&#95;taxonomy before comparing historical channel totals.
+- Only visits is available by channel. The fields bounce&#95;rate, average&#95;visit&#95;duration and pages&#95;per&#95;visit are null.
+- The country and device in meta.request describe the requested scope. If Similarweb omits the actual country or device, the delivered scope is unconfirmed. Verify coverage before publishing a worldwide or all-device comparison.
+- Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period&#95;unavailable includes its first and last months in error.available&#95;period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no&#95;data at no charge.
+- Fields without supporting data can be null and are listed in meta.missing&#95;fields.
+- A successful report is billed at the verified cost of this request.
 
 {/* aisa-contract-details:end */}
