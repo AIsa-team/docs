@@ -4,8 +4,12 @@ import sys
 import tempfile
 import unittest
 
+import yaml
+
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from check_nav_integrity import nav_pages
 from human_api_retirements import apply_retirements
+from readable_contract_notes import split_frontmatter
 from sync_prod_runtime_docs import preserve_navigation
 
 
@@ -115,14 +119,32 @@ class RetirementTests(unittest.TestCase):
         rows=policy['operations'];retired={row['page'] for row in rows}
         self.assertEqual(len(rows),145);self.assertEqual(len({(r['method'],r['path']) for r in rows}),145)
         overseas=('instagram','tiktok','twitter','youtube','linkedin','reddit','threads','telegram')
-        nav=(root/'docs.json').read_text()
+        languages = json.loads((root/'docs.json').read_text())['navigation']['languages']
+        nav = {item['language']: set(nav_pages(item)) for item in languages}
+        contracts = {}
+        notices = {'en': 'This endpoint is retired. AIsa currently offers no equivalent endpoint.',
+                   'zh': '此接口已退役，目前没有提供相同功能的 AIsa 接口。'}
         for row in rows:
             self.assertEqual(row['path'].split('/')[3],'tikhub');self.assertIn(row['path'].split('/')[4],overseas)
-            new=row['replacement'];self.assertNotIn(new['page'],retired);self.assertNotIn('tikhub',new['path'])
-            for prefix in ('','zh/'):
-                page=root/(prefix+new['page']+'.mdx')
-                self.assertIn(' '+new['method']+' '+new['path'].split('?')[0],page.read_text().split('---')[1])
-                self.assertIn('"'+prefix+new['page']+'"',nav)
+            new = row['replacement']
+            if new is not None:
+                self.assertNotIn(new['page'], retired)
+                self.assertNotIn('tikhub', new['path'])
+            for lang, prefix in (('en', ''), ('zh', 'zh/')):
+                if new is None:
+                    archive = root / (prefix + row['page'] + '.mdx')
+                    _, body = split_frontmatter(archive.read_text())
+                    self.assertEqual(body.strip(), f"<Warning>{notices[lang]}</Warning>\n\n`{row['method']} {row['path']}`")
+                    continue
+                page = prefix + new['page']
+                self.assertTrue(page in nav[lang], f'{page} missing from {lang} navigation')
+                header, _ = split_frontmatter((root / (page + '.mdx')).read_text())
+                spec, method, path = yaml.safe_load(header)['openapi'].split()
+                self.assertEqual((method, path), (new['method'], new['path'].split('?')[0]), page)
+                self.assertRegex(spec, rf'^openapi-public/{prefix}[\w.-]+\.json$')
+                if spec not in contracts:
+                    contracts[spec] = json.loads((root / spec).read_text())['paths']
+                self.assertEqual(contracts[spec][path][method.lower()]['x-aisa-status'], 'enabled', page)
 
 
 if __name__=='__main__':unittest.main()
