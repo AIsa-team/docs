@@ -411,6 +411,7 @@ def generate_pages(root: Path, provider: str, document: dict, changes: dict, pre
                 # page rule can pick another platform); unmapped titles go to the
                 # fallback category, or without one to a top-level group.
                 target = (api_nav_groups.target_for(nav_config, group_name)
+                          or api_nav_groups.catalog_vendor_target(nav_config, provider, group_name, document["paths"])
                           or api_nav_groups.fallback_target(nav_config, group_name))
                 if target:
                     label = (lambda name: nav_labels.get(name) or name) if prefix else (lambda name: name)

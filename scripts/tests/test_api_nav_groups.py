@@ -144,6 +144,20 @@ class RegroupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not listed'):
             api_nav_groups.validate(config)
 
+    def test_redly_x_placement_requires_the_dedicated_catalog_and_platform(self):
+        nav = api_nav_groups.load(ROOT)
+        paths = {'/apis/v1/redly/x/posts/{id}/transcript': {}}
+        target = api_nav_groups.catalog_vendor_target
+        self.assertIsNone(target(nav, 'redly', 'Redly X', paths))
+        self.assertIsNone(target(nav, 'redly-x', 'Redly', paths))
+        self.assertIsNone(target(nav, 'redly-x', 'Redly X', {}))
+        self.assertIsNone(target(nav, 'redly-x', 'Redly X', {**paths, '/apis/v1/redly/other': {}}))
+        self.assertIsNone(target(CONFIG, 'redly-x', 'Redly X', paths))
+        vendor = {'group': 'Redly X', 'pages': ['api-reference/redly-x/one']}
+        groups = [{'group': 'X (Twitter)', 'pages': [vendor, 'api-reference/twitter/one']}]
+        api_nav_groups.order_vendors(groups, nav)
+        self.assertEqual(groups[0]['pages'], ['api-reference/twitter/one', vendor])
+
     def test_redly_x_transcript_has_its_own_bilingual_vendor_reference(self):
         path = '/apis/v1/redly/x/posts/{id}/transcript'
         identity = 'redly.x.posts.id.transcript'
@@ -168,6 +182,10 @@ class RegroupTests(unittest.TestCase):
             generate_pages(root, 'redly-x', doc, changes)
             config = json.loads(changes[root / 'docs.json'])
             labels = json.loads((root / 'translations/openapi-nav-zh.json').read_text())
+            nav = api_nav_groups.load(root)
+            config, unmapped = regroup_docs(config, nav, labels, root)
+            self.assertEqual(unmapped, [])
+            self.assertEqual(regroup_docs(config, nav, labels, root), (config, []))
             for language, prefix in [('en', ''), ('zh', 'zh/')]:
                 groups = api_groups(config, language)
                 for name in ['Browse by category', 'Social', 'Global platforms', 'X (Twitter)', 'Redly X']:
