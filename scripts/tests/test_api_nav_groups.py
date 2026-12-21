@@ -144,6 +144,31 @@ class RegroupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not listed'):
             api_nav_groups.validate(config)
 
+    def test_x_vendor_navigation_migrates_both_languages_and_keeps_other_sources(self):
+        nav = api_nav_groups.load(ROOT)
+        labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
+        tweet, search = 'api-reference/twitter/get_twitter-tweets', 'api-reference/twitter/twitter-search'
+        redly = 'api-reference/redly-x/redly-x-search-posts'
+        tikhub = 'api-reference/tikhub/get_tikhub-twitter-web-fetch_user_live_status'
+        legacy = [{'group': 'Tweets', 'pages': [tweet]}, search,
+                  {'group': 'TikHub', 'pages': [tikhub]}, {'group': 'Redly X', 'pages': [redly]}]
+        groups = []
+        api_nav_groups.locate(groups, nav, api_nav_groups.target_for(nav, 'X (Twitter)')).extend(legacy)
+        docs, unmapped = regroup_docs(docs_for(groups), nav, labels, ROOT)
+        self.assertEqual(unmapped, [])
+        self.assertEqual(regroup_docs(docs, nav, labels, ROOT), (docs, []))
+        for language, prefix in [('en', ''), ('zh', 'zh/')]:
+            groups = api_groups(docs, language)
+            for name in ['Browse by category', 'Social', 'Global platforms', 'X (Twitter)']:
+                groups = next(g['pages'] for g in groups if g['group'] == (labels[name] if prefix else name))
+            self.assertEqual(groups, [
+                {'group': 'SocialFetch', 'pages': [prefix + tweet, prefix + search]},
+                {'group': 'Redly', 'pages': [prefix + redly]},
+                {'group': 'TikHub', 'pages': [prefix + tikhub]},
+            ])
+        for spec, route in [('twitter', 'tweet/advanced_search'), ('twitter', 'tweets/other'), ('other', 'search')]:
+            self.assertIsNone(api_nav_groups.operation_target(nav, (spec, '/apis/v1/twitter/' + route)))
+
     def test_redly_x_placement_requires_the_dedicated_catalog_and_platform(self):
         nav = api_nav_groups.load(ROOT)
         paths = {'/apis/v1/redly/x/posts/{id}/transcript': {}}
@@ -153,7 +178,7 @@ class RegroupTests(unittest.TestCase):
         self.assertIsNone(target(nav, 'redly-x', 'Redly X', {}))
         self.assertIsNone(target(nav, 'redly-x', 'Redly X', {**paths, '/apis/v1/redly/other': {}}))
         self.assertIsNone(target(CONFIG, 'redly-x', 'Redly X', paths))
-        vendor = {'group': 'Redly X', 'pages': ['api-reference/redly-x/one']}
+        vendor = {'group': 'Redly', 'pages': ['api-reference/redly-x/one']}
         groups = [{'group': 'X (Twitter)', 'pages': [vendor, 'api-reference/twitter/one']}]
         api_nav_groups.order_vendors(groups, nav)
         self.assertEqual(groups[0]['pages'], ['api-reference/twitter/one', vendor])
@@ -188,7 +213,7 @@ class RegroupTests(unittest.TestCase):
             self.assertEqual(regroup_docs(config, nav, labels, root), (config, []))
             for language, prefix in [('en', ''), ('zh', 'zh/')]:
                 groups = api_groups(config, language)
-                for name in ['Browse by category', 'Social', 'Global platforms', 'X (Twitter)', 'Redly X']:
+                for name in ['Browse by category', 'Social', 'Global platforms', 'X (Twitter)', 'Redly']:
                     groups = next(g['pages'] for g in groups if g['group'] == (labels[name] if prefix else name))
                 self.assertEqual(groups, [prefix + page])
                 text = changes[root / f'{prefix}{page}.mdx']

@@ -44,7 +44,7 @@ CONFIG_PATH = Path("openapi/nav-groups.json")
 # Match the dedicated Runtime catalog as well as the namespace. The older
 # redly document also has a transcript page under /apis/v1/redly/x/.
 CATALOG_VENDORS = {
-    "redly-x": ("Redly X", "/apis/v1/redly/x/", "X (Twitter)"),
+    "redly-x": ("Redly X", "/apis/v1/redly/x/", "X (Twitter)", "Redly"),
 }
 
 
@@ -148,11 +148,11 @@ def catalog_vendor_target(config: dict | None, spec: str, title: str, paths: dic
     """Place a dedicated vendor catalog under its configured platform."""
     if spec not in CATALOG_VENDORS:
         return None
-    name, prefix, platform = CATALOG_VENDORS[spec]
+    name, prefix, platform, vendor = CATALOG_VENDORS[spec]
     if title != name or not paths or not all(path.startswith(prefix) for path in paths):
         return None
     target = target_for(config, platform)
-    return {**target, "subgroup": name} if target and target.get("group") == platform else None
+    return {**target, "subgroup": vendor} if target and target.get("group") == platform else None
 
 
 def fallback_target(config: dict | None, name: str) -> dict | None:
@@ -261,9 +261,6 @@ def order_vendors(groups: list, config: dict, label=lambda name: name) -> None:
     own pages, then third-party vendor subgroups. In place; otherwise stable."""
     tiers = {label(name): 1 for name in config.get("first_party", [])}
     tiers.update({label(name): 2 for name in config.get("vendors", [])})
-    for name, _, platform in CATALOG_VENDORS.values():
-        if target_for(config, platform):
-            tiers[label(name)] = 2
     if not tiers:
         return
     # A category or shelf may hold a platform group that shares a first-party
