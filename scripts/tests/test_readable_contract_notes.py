@@ -94,8 +94,9 @@ class ReadableNotesTests(unittest.TestCase):
             op = spec['paths']['/apis/v1/similarweb/'+route]['get']
             for language in ['en','zh']:
                 block = readable_block(op, language)
+                visible_text = html.unescape(block)
                 for note in op['x-aisa-constraints']['notes']:
-                    self.assertIn(note, block)
+                    self.assertIn(note, visible_text)
                 self.assertIn('0.', block)
             if route == 'website-top-geographies':
                 block = readable_block(op)
