@@ -1,16 +1,62 @@
 ---
 title: "Rate Limits"
-description: "How AIsa throttles requests: per-model success limits on some models, upstream provider 429s, and how to handle 429 responses with Retry-After."
+description: "How AIsa limits requests: per-account data API calls per minute by plan, the 429 response and its X-RateLimit headers, per-model success limits on some models, and how to retry with Retry-After."
 sidebarTitle: "Rate Limits"
 icon: "gauge"
 ---
 
-AIsa does not publish fixed request-per-minute (RPM), token-per-minute (TPM), or concurrency tiers, and responses do not carry `X-RateLimit-*` headers. A `429 Too Many Requests` can come from one of the sources below. In every case, wait for `Retry-After` when it is present and back off before retrying.
+Every account has a limit on data API calls per minute, set by its plan. A few models also cap successful calls. A `429 Too Many Requests` can come from one of the sources below. In every case, wait for `Retry-After` when it is present and back off before retrying.
+
+## Data API rate limits
+
+| Plan | Data API calls per minute |
+| --- | --- |
+| Starter and Developer (pay as you go) | 60 |
+| Business | 1,000 |
+| Scale | 3,000 |
+| Enterprise | Set in your contract |
+
+See [aisa.one/pricing](https://aisa.one/pricing) for the plans.
+
+- **One limit per account.** All members, API keys, and OAuth clients of an organization share one limit. A personal account and each organization you belong to count separately, so the key you call with decides which limit is used.
+- **What counts.** Every request to `/apis/*`, `/proxy_apis/*`, and `/v1/tasks/*` that authenticates with an AIsa key or OAuth token counts once: synchronous calls, cost quotes, async submissions, status checks, and cancellations. A request that fails after authentication, such as a `400` or `404`, also counts.
+- **What does not count.** Model calls (`/v1/chat/completions`, `/v1/responses`, `/v1/messages`, embeddings, images, audio, and video), account endpoints such as `/v1/credits/balance` and `/v1/usage`, and pay-per-call requests made with x402 or MPP, which carry no AIsa key.
+- **Rolling window.** The limit applies to any 60 seconds, with no extra burst allowance. At 60 calls a minute, pace a batch to about one call a second.
+- **Rejected calls are free.** The check runs before any charge, task, or provider call, so a `429` from this limit is never billed.
+- An Enterprise contract can also set a limit for a single endpoint. Endpoint-specific limits that some products already had, such as per-key limits on AIsa Social, Ads, and Connector, still apply on top of the account limit.
+
+### The 429 response
+
+A request over the limit gets `429` with these headers. They are sent only on this `429`, not on successful responses.
+
+| Header | Meaning |
+| --- | --- |
+| `Retry-After` | Seconds to wait before the next call, at least `1` |
+| `X-RateLimit-Limit` | The per-minute limit that rejected the request |
+| `X-RateLimit-Remaining` | Always `0` |
+| `X-RateLimit-Scope` | `organization` for the account limit, or `endpoint` for a limit on one endpoint |
+
+Catalog data APIs answer in the [standard error envelope](/api-reference/errors):
+
+```json
+{
+  "error": {
+    "code": "rate_limit_exceeded",
+    "message": "Your organization's API rate limit was exceeded. Retry after the number of seconds in Retry-After.",
+    "retryable": true,
+    "retry_hint": "after_delay",
+    "request_id": "<request-id>"
+  }
+}
+```
+
+AIsa Social, AIsa Ads, and AIsa Connector answer in their own error format with `code: "rate_limited"` and the same headers.
 
 ## Where a 429 comes from
 
 | Source | Applies to | How to recognize it |
 | --- | --- | --- |
+| Account data API limit | Data APIs called with an AIsa key or OAuth token | `rate_limit_exceeded` or `rate_limited` with `X-RateLimit-Scope`; see [Data API rate limits](#data-api-rate-limits) |
 | Per-model success limit | Only models that have a limit configured | `error.code = "model_success_rate_limit_exceeded"` with a `Retry-After` header |
 | Upstream provider | Any model or data API | The provider throttled the request and no fallback attempt succeeded; the body follows the [endpoint's error format](/api-reference/errors) |
 | Async capacity | Async data API jobs | `{"error": "integration async capacity is unavailable"}` with `Retry-After: 2` |
@@ -50,7 +96,7 @@ The values above are illustrative. `reset_at` is when the oldest counted call le
     `model_success_rate_limit_exceeded` is per model. If you cannot wait until `reset_at`, send the request to a different model.
   </Step>
   <Step title="Queue instead of looping">
-    For batch workloads, queue requests and drain them at a steady rate rather than retrying in a tight loop.
+    For batch workloads, queue requests and drain them at a steady rate below your plan's limit rather than retrying in a tight loop.
   </Step>
 </Steps>
 
@@ -82,7 +128,7 @@ response = create_with_retry(
 
 ## Need more capacity?
 
-If a per-model limit or upstream throttling blocks a production workload, contact [developer@aisa.one](mailto:developer@aisa.one) with the model or endpoint, your expected peak request rate, and a short description of the use case.
+Business and Scale raise the data API limit, and an Enterprise contract sets it to your workload. [Talk to sales](https://aisa.one/contact) with your expected peak request rate and a short description of the use case. If a per-model limit or upstream throttling blocks a production workload, contact [developer@aisa.one](mailto:developer@aisa.one) with the model or endpoint.
 
 ## Related
 
