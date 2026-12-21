@@ -19,15 +19,18 @@ def archive(row, zh, guide, policy=None):
 
 
 def replacement_archive(row, zh, policy):
-    """Per-policy notice text plus a per-row link to the endpoint that replaces it."""
+    """An explicit null replacement selects the notice without a migration link."""
     lang = 'zh' if zh else 'en'
-    prefix = 'zh/' if zh else ''
     title = ('已退役：' if zh else 'Retired: ') + row['title']
     new = row['replacement']
-    return ('---\ntitle: '+json.dumps(title,ensure_ascii=False)+'\nnoindex: true\n'
-            'x-aisa-human-retirement: true\n---\n\n<Warning>'+policy['notice'][lang]+'</Warning>\n\n'
-            '`'+row['method']+' '+row['path']+'`\n\n'
-            +policy['replacement_label'][lang]+'[`'+new['method']+' '+new['path']+'`](/'+prefix+new['page']+')\n')
+    notice = policy['no_replacement_notice' if new is None else 'notice'][lang]
+    page = ('---\ntitle: '+json.dumps(title,ensure_ascii=False)+'\nnoindex: true\n'
+            'x-aisa-human-retirement: true\n---\n\n<Warning>'+notice+'</Warning>\n\n'
+            '`'+row['method']+' '+row['path']+'`\n')
+    if new is None:
+        return page
+    prefix = 'zh/' if zh else ''
+    return page+'\n'+policy['replacement_label'][lang]+'[`'+new['method']+' '+new['path']+'`](/'+prefix+new['page']+')\n'
 
 
 def load_policies(root):
