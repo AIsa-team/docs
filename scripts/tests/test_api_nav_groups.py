@@ -144,6 +144,43 @@ class RegroupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not listed'):
             api_nav_groups.validate(config)
 
+    def test_redly_x_transcript_has_its_own_bilingual_vendor_reference(self):
+        path = '/apis/v1/redly/x/posts/{id}/transcript'
+        identity = 'redly.x.posts.id.transcript'
+        page = 'api-reference/redly-x/redly-x-posts-id-transcript'
+        old = 'api-reference/redly/get_redly_apis_v1_redly_x_posts_id_transcript'
+        doc = {'openapi': '3.1.0', 'info': {'title': 'Redly X', 'x-aisa-document': {'document_hash': 'fixture'}},
+               'paths': {path: {'get': {'operationId': identity, 'summary': 'Get an X video transcript',
+                   'description': 'Use the ID of an X post containing a video to retrieve a transcript when one is available.',
+                   'responses': {'200': {'description': 'OK'}}}}}}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ['openapi/nav-groups.json', 'translations/openapi-nav-zh.json', 'translations/openapi-zh.json']:
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_bytes((ROOT / name).read_bytes())
+            (root / 'docs.json').write_text(json.dumps(docs_for([])))
+            for prefix in ['', 'zh/']:
+                archive = root / f'{prefix}{old}.mdx'
+                archive.parent.mkdir(parents=True)
+                archive.write_text(f'---\ntitle: Archive\nx-aisa-archived-openapi: "openapi/{prefix}redly.json GET {path}"\n'
+                                   'x-aisa-operation-id: "get_redly_apis_v1_redly_x_posts_id_transcript"\n---\n')
+            changes = {}
+            generate_pages(root, 'redly-x', doc, changes)
+            config = json.loads(changes[root / 'docs.json'])
+            labels = json.loads((root / 'translations/openapi-nav-zh.json').read_text())
+            for language, prefix in [('en', ''), ('zh', 'zh/')]:
+                groups = api_groups(config, language)
+                for name in ['Browse by category', 'Social', 'Global platforms', 'X (Twitter)', 'Redly X']:
+                    groups = next(g['pages'] for g in groups if g['group'] == (labels[name] if prefix else name))
+                self.assertEqual(groups, [prefix + page])
+                text = changes[root / f'{prefix}{page}.mdx']
+                self.assertIn(f'x-aisa-operation-id: "{identity}"', text)
+                self.assertIn('获取 X 视频的转录文本' if prefix else 'Get an X video transcript', text)
+                self.assertNotIn(root / f'{prefix}{old}.mdx', changes)
+            op = json.loads(changes[root / 'openapi/zh/redly-x.json'])['paths'][path]['get']
+            self.assertEqual(op['operationId'], identity)
+            self.assertIn('转录文本', op['description'])
+
     def test_repository_config_is_valid_and_labelled(self):
         config = api_nav_groups.load(ROOT)
         labels = json.loads((ROOT / 'translations/openapi-nav-zh.json').read_text())
