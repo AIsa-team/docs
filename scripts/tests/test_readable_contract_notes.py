@@ -202,7 +202,7 @@ class ReadableNotesTests(unittest.TestCase):
             for language in ['en','zh']:
                 block = readable_block(enabled_op, language)
                 for note in op['x-aisa-constraints']['notes']:
-                    self.assertIn(note, block)
+                    self.assertIn(note, html.unescape(block))
                 self.assertIn('0.', block)
             if route == 'website-top-geographies':
                 block = readable_block(enabled_op)
