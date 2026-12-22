@@ -41,6 +41,12 @@ from pathlib import Path
 
 CONFIG_PATH = Path("openapi/nav-groups.json")
 
+# Match the dedicated Runtime catalog as well as the namespace. The older
+# redly document also has a transcript page under /apis/v1/redly/x/.
+CATALOG_VENDORS = {
+    "redly-x": ("Redly X", "/apis/v1/redly/x/", "X (Twitter)", "Redly"),
+}
+
 
 def load(root: Path) -> dict | None:
     path = Path(root) / CONFIG_PATH
@@ -136,6 +142,17 @@ def validate(config: dict) -> None:
 
 def target_for(config: dict | None, name: str) -> dict | None:
     return mappings(config).get(name) if config else None
+
+
+def catalog_vendor_target(config: dict | None, spec: str, title: str, paths: dict) -> dict | None:
+    """Place a dedicated vendor catalog under its configured platform."""
+    if spec not in CATALOG_VENDORS:
+        return None
+    name, prefix, platform, vendor = CATALOG_VENDORS[spec]
+    if title != name or not paths or not all(path.startswith(prefix) for path in paths):
+        return None
+    target = target_for(config, platform)
+    return {**target, "subgroup": vendor} if target and target.get("group") == platform else None
 
 
 def fallback_target(config: dict | None, name: str) -> dict | None:
