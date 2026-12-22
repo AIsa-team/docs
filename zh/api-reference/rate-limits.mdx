@@ -2,15 +2,64 @@
 title: "速率限制"
 sidebarTitle: "速率限制"
 icon: "gauge"
-description: "AIsa 如何限流：部分模型的成功调用次数限制、上游提供商返回的 429，以及如何根据 Retry-After 处理 429 响应。"
+description: "AIsa 如何限流：按套餐限定每个账户每分钟的数据 API 调用次数、429 响应及其 X-RateLimit 响应头、部分模型的成功调用次数限制，以及如何根据 Retry-After 重试。"
 ---
 
-AIsa 不公布固定的每分钟请求数（RPM）、每分钟 Token 数（TPM）或并发档位，响应中也没有 `X-RateLimit-*` 响应头。`429 Too Many Requests` 可能来自下面几种来源。无论哪种，只要有 `Retry-After` 就先等待，再退避重试。
+套餐决定了账户每分钟调用数据 API 的默认限额。少数模型还会限制成功调用次数。`429 Too Many Requests` 可能来自下面几种来源。无论哪种，只要有 `Retry-After` 就先等待，再退避重试。
+
+## 数据 API 速率限制
+
+| 套餐 | 每分钟数据 API 调用次数 |
+| --- | --- |
+| 入门版 | 120 |
+| 开发者版（按量付费） | 120 |
+| 专业版 | 300 |
+| 商业版 | 600 |
+| 规模版 | 1,200 |
+| 企业版 | 按合同约定 |
+
+入门版不含每月赠送的额度。套餐详见 [aisa.one/pricing](https://aisa.one/zh/pricing)。
+
+- **旧版 Builder 订阅。** 仍在有效期内的 Builder 订阅默认限额为每分钟 300 次，直至订阅结束。Builder 不再支持自助开通新订阅。
+- **每个账户一个限额。** 同一组织的所有成员、API Key 和 OAuth 客户端共用一个限额。如果组织有自定义限额，则以该限额为准。个人账户和你所在的每个组织分别计数，调用时使用的 Key 决定适用哪个限额。
+- **计入额度的请求。** 用 AIsa Key 或 OAuth 令牌鉴权通过、访问 `/apis/*`、`/proxy_apis/*` 和 `/v1/tasks/*` 的每个请求计一次：同步调用、费用询价、异步提交、查询状态和取消都算。鉴权通过后出错的请求（如 `400`、`404`）也算。
+- **不计入的请求。** 模型调用（`/v1/chat/completions`、`/v1/responses`、`/v1/messages`、Embedding、图像、音频和视频）、`/v1/credits/balance`、`/v1/usage` 等账户接口，以及不带 AIsa Key、通过 x402 或 MPP 按次付款的请求。
+- **滚动窗口。** 限额适用于任意 60 秒，没有额外的突发额度。例如，限额为每分钟 120 次时，批量请求可每隔 600 毫秒发送一次（每分钟 100 次），为其他调用留出余量。
+- **被拒绝的调用不扣费。** 检查发生在扣费、创建任务和调用上游之前，所以这项限额返回的 `429` 不会产生费用。
+- 企业版合同还可以为单个端点单独设定限额。部分产品原有的端点级限制（如 AIsa Social、Ads、Connector 按 Key 的限制）照常生效，与账户限额叠加。
+
+### 429 响应
+
+超出限额的请求返回 `429`，并带下列响应头。这些响应头只在这个 `429` 上返回，成功响应不带。
+
+| 响应头 | 含义 |
+| --- | --- |
+| `Retry-After` | 下一次调用前需要等待的秒数，至少为 `1` |
+| `X-RateLimit-Limit` | 拒绝本次请求的那条规则的每分钟限额 |
+| `X-RateLimit-Remaining` | 恒为 `0` |
+| `X-RateLimit-Scope` | 账户限额为 `organization`，单个端点的限额为 `endpoint` |
+
+目录中的数据 API 使用[标准错误信封](/zh/api-reference/errors)：
+
+```json
+{
+  "error": {
+    "code": "rate_limit_exceeded",
+    "message": "Your organization's API rate limit was exceeded. Retry after the number of seconds in Retry-After.",
+    "retryable": true,
+    "retry_hint": "after_delay",
+    "request_id": "<request-id>"
+  }
+}
+```
+
+AIsa Social、AIsa Ads 和 AIsa Connector 使用各自的错误格式，`code` 为 `rate_limited`，响应头相同。
 
 ## 429 的来源
 
 | 来源 | 适用范围 | 如何识别 |
 | --- | --- | --- |
+| 账户数据 API 限额 | 用 AIsa Key 或 OAuth 令牌调用的数据 API | `rate_limit_exceeded` 或 `rate_limited`，并带 `X-RateLimit-Scope`；见上文“数据 API 速率限制” |
 | 按模型的成功调用限制 | 仅配置了限制的模型 | `error.code = "model_success_rate_limit_exceeded"`，并带 `Retry-After` 响应头 |
 | 上游提供商 | 任意模型或数据 API | 上游限流且没有可用的回退尝试；响应体遵循[该端点的错误格式](/zh/api-reference/errors) |
 | 异步容量 | 异步数据 API 任务 | `{"error": "integration async capacity is unavailable"}`，并带 `Retry-After: 2` |
@@ -50,7 +99,7 @@ AIsa 不公布固定的每分钟请求数（RPM）、每分钟 Token 数（TPM�
     `model_success_rate_limit_exceeded` 按模型计算。如果不能等到 `reset_at`，可以改用其他模型。
   </Step>
   <Step title="用队列代替循环重试">
-    批量任务应先入队，再以稳定速率消费，不要在紧密循环里反复重试。
+    批量任务应先入队，再以低于套餐限额的稳定速率消费，不要在紧密循环里反复重试。
   </Step>
 </Steps>
 
@@ -82,7 +131,7 @@ response = create_with_retry(
 
 ## 需要更多容量？
 
-如果按模型的限制或上游限流影响了生产负载，请发邮件至 [developer@aisa.one](mailto:developer@aisa.one)，说明模型或端点、预期峰值请求速率，以及使用场景的简要描述。
+专业版、商业版和规模版会提高数据 API 限额，企业版合同按你的负载设定。请[联系销售](https://aisa.one/zh/contact)，说明预期峰值请求速率和使用场景。如果按模型的限制或上游限流影响了生产负载，请发邮件至 [developer@aisa.one](mailto:developer@aisa.one)，说明模型或端点。
 
 ## 相关页面
 
