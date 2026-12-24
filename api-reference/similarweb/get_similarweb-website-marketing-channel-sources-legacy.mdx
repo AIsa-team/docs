@@ -1,6 +1,6 @@
 ---
 x-aisa-operation-id: "get_similarweb_marketing_channel_sources_legacy"
-title: "Marketing Channel Sources"
+title: "Get monthly website visits by marketing channel"
 description: "Marketing Channel Sources — SimilarWeb"
 openapi: "openapi/similarweb.json GET /apis/v1/similarweb/website/marketing-channel-sources-legacy"
 ---
@@ -26,7 +26,7 @@ import McpSetup from "/snippets/mcp-setup.mdx";
 - **main&#95;domain&#95;only:** query; optional
 - **start&#95;date:** query; required
 - **web&#95;source:** query; optional
-- **Runtime facts:** d009ccc74bd66ea095dcf49e2585f122a78a7961e80e3b6d04b3c62865618bc1
+- **Runtime facts:** 68e26147a3395d6b95e6d63586840062c5e0569f6006cc695247d82c630a3142
 
 [Complete OpenAPI definition](https://aisa-docs-dev.mintlify.dev/docs/openapi/similarweb.json)
 
@@ -186,10 +186,12 @@ Usage-based pricing. Default request estimate: $0.725 USD. The final charge depe
 
 ### Request constraints and usage notes
 
-- Use YYYY-MM for start&#95;date and end&#95;date. Each requested month must be present. A current or future end&#95;date returns HTTP 400 before the report is requested and incurs no charge. The report uses the V5 traffic-channels taxonomy (10 possible channel categories). Social can be split into Organic Social and Paid Social, and Gen AI and Affiliates can appear as separate channels. Read meta.channel&#95;taxonomy before comparing historical channel totals.
+- Use YYYY-MM for start&#95;date and end&#95;date. A current or future end&#95;date returns HTTP 400 before the report is requested and incurs no charge. The report uses the V5 traffic-channels taxonomy (10 possible channel categories). Social can be split into Organic Social and Paid Social, and Gen AI and Affiliates can appear as separate channels. Read meta.channel&#95;taxonomy before comparing historical channel totals.
+- The dates in meta.request retain the requested range. The meta.missing&#95;months array lists missing months in ascending YYYY-MM order and is empty when coverage is complete. Missing months have no rows and must not be interpreted as zero visits.
 - Only visits is available by channel. The fields bounce&#95;rate, average&#95;visit&#95;duration and pages&#95;per&#95;visit are null.
 - The country and device in meta.request describe the requested scope. If Similarweb omits the actual country or device, the delivered scope is unconfirmed. Verify coverage before publishing a worldwide or all-device comparison.
-- Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period&#95;unavailable includes its first and last months in error.available&#95;period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no&#95;data at no charge.
+- A multi-month request outside the report period returns HTTP 404 period&#95;unavailable with the first and last months in error.available&#95;period only if every month of the report has data. With a verified positive receipt, this response is charged like a normal request.
+- An out-of-range request against an incomplete report or an in-range request with no matching rows returns HTTP 404 no&#95;data at no charge. When available, error.available&#95;months lists up to 120 months in ascending YYYY-MM order.
 - Fields without supporting data can be null and are listed in meta.missing&#95;fields.
 - A successful report is billed at the verified cost of this request.
 

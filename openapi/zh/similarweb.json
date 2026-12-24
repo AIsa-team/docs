@@ -339,7 +339,7 @@
           }
         },
         "x-aisa-document": {
-          "facts_hash": "d009ccc74bd66ea095dcf49e2585f122a78a7961e80e3b6d04b3c62865618bc1",
+          "facts_hash": "68e26147a3395d6b95e6d63586840062c5e0569f6006cc695247d82c630a3142",
           "generator_version": "3",
           "protocol_version": "1",
           "schema_version": "1",
@@ -401,13 +401,13 @@
     ],
     "x-aisa-document": {
       "composer_version": "31",
-      "facts_hash": "d009ccc74bd66ea095dcf49e2585f122a78a7961e80e3b6d04b3c62865618bc1",
+      "facts_hash": "68e26147a3395d6b95e6d63586840062c5e0569f6006cc695247d82c630a3142",
       "generator_version": "3",
       "protocol_version": "1",
       "response_pending": [],
       "schema_version": "1",
       "seed_month": "2026-11",
-      "source_document_hash": "sha256:ea8d96763e2d50363432c1263dd642a238d3f86e73d623c322aa936708de366c"
+      "source_document_hash": "sha256:47ed67e967c92878151465f29d62fe9832021f59d85f58414e974ceb2a9ced7e"
     },
     "x-aisa-plans": {
       "builder": 1.0,
@@ -419,7 +419,7 @@
     },
     "x-aisa-provider": "similarweb",
     "x-aisa-dev-projection": {
-      "source_sha256": "2e2624a012cbdcfe4581c88c1860da2f78a41434ceb29e9ffde4a920ced61385"
+      "source_sha256": "63b75682637bb0a4846f8a369a8c7535886c0935bef6626ef678711662298211"
     }
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
@@ -16759,7 +16759,7 @@
             "The result limit is fixed at 10 and cannot be overridden.",
             "The rank field describes the geography's position in the website's traffic breakdown. A website's country_rank measures a different ranking. If the geography rank or visits is unavailable, its field is null.",
             "Omit month to use the latest verified complete month for this website and report. Read meta.start_date and meta.end_date for the actual month. Explicit month requests never fall back to a different month.",
-            "Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period_unavailable includes its first and last months in error.available_period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no_data at no charge.",
+            "If the requested dates are unavailable and an empty report identifies the available period, HTTP 404 period_unavailable returns its first and last months in error.available_period at no charge. An empty report without a verified period returns HTTP 404 no_data at no charge. If a paid report contains usable data for a different period, HTTP 404 period_unavailable is charged like a normal request.",
             "When measurements are unavailable, the X-AISA-Missing-Fields response header lists their field names in alphabetical order, separated by commas. The header is omitted when no fields are missing.",
             "A successful report is billed at the verified cost of this request."
           ]
@@ -17024,6 +17024,7 @@
             "Total web source and main domain only.",
             "Returns visits, bounce rate, pages per visit, and average visit duration.",
             "Monthly visits cover up to the three most recent months in the report. Engagement measurements are available only for the measurement month. Other months can have null engagement fields.",
+            "When an explicit date request returns an empty report, HTTP 404 no_data incurs no charge. If available, error.available_months lists up to 120 months in ascending YYYY-MM order.",
             "Omit month to use the latest verified complete month for this website and report. Read meta.start_date and meta.end_date for the actual month. Explicit month requests never fall back to a different month.",
             "When measurements are unavailable, the X-AISA-Missing-Fields response header lists their field names in alphabetical order, separated by commas. The header is omitted when no fields are missing.",
             "A successful report is billed at the verified cost of this request."
@@ -17386,6 +17387,7 @@
             "Total web source and main domain only.",
             "Defaults to the latest six complete UTC months; maximum range is 12 months.",
             "Monthly visits cover up to the three most recent months in the report. Engagement measurements are available only for the measurement month. Other months can have null engagement fields.",
+            "When an explicit date request returns an empty report, HTTP 404 no_data incurs no charge. If available, error.available_months lists up to 120 months in ascending YYYY-MM order.",
             "Include at least one of visits, bounce_rate, average_visit_duration or pages_per_visit. Other requested metrics can be null. A valid range longer than three months returns HTTP 404 (no_data) without an upstream call or customer charge. Specify an explicit range of one to three complete months.",
             "Omitting both dates still requests six complete months. That range is never shortened automatically and returns HTTP 404 (no_data).",
             "When measurements are unavailable, the X-AISA-Missing-Fields response header lists their field names in alphabetical order, separated by commas. The header is omitted when no fields are missing.",
@@ -19238,7 +19240,7 @@
     },
     "/apis/v1/similarweb/website/marketing-channel-sources-legacy": {
       "get": {
-        "description": "Monthly channel visits. Unavailable measurements are identified in the response metadata.",
+        "description": "Returns visits by marketing channel for a domain and a range of completed months. Within the report period, a successful response includes rows for the available requested months and lists any gaps in meta.missing_months. Partial results incur one normal request charge.",
         "operationId": "get_similarweb_marketing_channel_sources_legacy",
         "parameters": [
           {
@@ -19421,6 +19423,15 @@
                           "type": "array",
                           "uniqueItems": true
                         },
+                        "missing_months": {
+                          "description": "Requested months with no channel rows, in ascending order. An empty array indicates that every requested month has data.",
+                          "items": {
+                            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                            "type": "string"
+                          },
+                          "type": "array",
+                          "uniqueItems": true
+                        },
                         "query": {
                           "type": "object"
                         },
@@ -19433,7 +19444,8 @@
                       },
                       "required": [
                         "status",
-                        "channel_taxonomy"
+                        "channel_taxonomy",
+                        "missing_months"
                       ],
                       "type": "object"
                     }
@@ -19457,7 +19469,7 @@
             "description": "Error response; upstream passthrough responses may use provider formats"
           }
         },
-        "summary": "营销渠道来源",
+        "summary": "Get monthly website visits by marketing channel",
         "tags": [
           "SimilarWeb"
         ],
@@ -19476,10 +19488,12 @@
         "x-aisa-category": "data",
         "x-aisa-constraints": {
           "notes": [
-            "Use YYYY-MM for start_date and end_date. Each requested month must be present. A current or future end_date returns HTTP 400 before the report is requested and incurs no charge. The report uses the V5 traffic-channels taxonomy (10 possible channel categories). Social can be split into Organic Social and Paid Social, and Gen AI and Affiliates can appear as separate channels. Read meta.channel_taxonomy before comparing historical channel totals.",
+            "Use YYYY-MM for start_date and end_date. A current or future end_date returns HTTP 400 before the report is requested and incurs no charge. The report uses the V5 traffic-channels taxonomy (10 possible channel categories). Social can be split into Organic Social and Paid Social, and Gen AI and Affiliates can appear as separate channels. Read meta.channel_taxonomy before comparing historical channel totals.",
+            "The dates in meta.request retain the requested range. The meta.missing_months array lists missing months in ascending YYYY-MM order and is empty when coverage is complete. Missing months have no rows and must not be interpreted as zero visits.",
             "Only visits is available by channel. The fields bounce_rate, average_visit_duration and pages_per_visit are null.",
             "The country and device in meta.request describe the requested scope. If Similarweb omits the actual country or device, the delivered scope is unconfirmed. Verify coverage before publishing a worldwide or all-device comparison.",
-            "Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period_unavailable includes its first and last months in error.available_period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no_data at no charge.",
+            "A multi-month request outside the report period returns HTTP 404 period_unavailable with the first and last months in error.available_period only if every month of the report has data. With a verified positive receipt, this response is charged like a normal request.",
+            "An out-of-range request against an incomplete report or an in-range request with no matching rows returns HTTP 404 no_data at no charge. When available, error.available_months lists up to 120 months in ascending YYYY-MM order.",
             "Fields without supporting data can be null and are listed in meta.missing_fields.",
             "A successful report is billed at the verified cost of this request."
           ]
@@ -19848,7 +19862,7 @@
     },
     "/apis/v1/similarweb/website/ppc-spend": {
       "get": {
-        "description": "Estimated paid search spend. Unavailable measurements are identified in the response metadata.",
+        "description": "Returns estimated paid search spend for a domain by month. Within the report period, a successful response includes all available requested months for one normal request charge. The dates in meta.request retain the requested range. The meta.missing_months array lists missing months in ascending YYYY-MM order and is empty when coverage is complete. Missing months have no rows and must not be interpreted as zero spend.",
         "operationId": "get_similarweb_ppc_spend",
         "parameters": [
           {
@@ -20018,6 +20032,15 @@
                           "type": "array",
                           "uniqueItems": true
                         },
+                        "missing_months": {
+                          "description": "Requested months with no spend data, in ascending order. An empty array indicates that every requested month has data.",
+                          "items": {
+                            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+                            "type": "string"
+                          },
+                          "type": "array",
+                          "uniqueItems": true
+                        },
                         "query": {
                           "type": "object"
                         },
@@ -20029,7 +20052,8 @@
                         }
                       },
                       "required": [
-                        "status"
+                        "status",
+                        "missing_months"
                       ],
                       "type": "object"
                     }
@@ -20074,7 +20098,7 @@
           "notes": [
             "Similarweb does not confirm the currency, so currency is null and listed as missing. A stated currency other than USD returns no usable result and incurs no customer charge.",
             "The country and device in meta.request describe the requested scope. If Similarweb omits the actual country or device, the delivered scope is unconfirmed. Verify coverage before publishing a worldwide or all-device comparison.",
-            "Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period_unavailable includes its first and last months in error.available_period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no_data at no charge.",
+            "An out-of-range request returns HTTP 404 period_unavailable with the first and last months in error.available_period only if the report has data for every month. With a verified positive receipt, this response is charged like a normal request. An out-of-range request against an incomplete report or an in-range request with no matching rows returns HTTP 404 no_data at no charge.",
             "Fields without supporting data can be null and are listed in meta.missing_fields.",
             "A successful report is billed at the verified cost of this request."
           ]
@@ -20668,7 +20692,7 @@
             "Incoming referrals require a detail table with individual referring domains. An aggregate does not identify which domains sent visits.",
             "Similarweb reports one fixed multi-month period. Use the exact start_date and end_date of that period. The sum of limit and offset cannot exceed 25.",
             "The country and device in meta.request describe the requested scope. If Similarweb omits the actual country or device, the delivered scope is unconfirmed. Verify coverage before publishing a worldwide or all-device comparison.",
-            "Similarweb sets the report period. If your requested dates do not fit that period, HTTP 404 period_unavailable includes its first and last months in error.available_period. This response is charged like a normal request. A report with no usable data returns HTTP 404 no_data at no charge.",
+            "If the requested dates are unavailable and an empty report identifies the available period, HTTP 404 period_unavailable returns its first and last months in error.available_period at no charge. An empty report without a verified period returns HTTP 404 no_data at no charge. If a paid report contains usable data for a different period, HTTP 404 period_unavailable is charged like a normal request.",
             "Fields without supporting data can be null and are listed in meta.missing_fields.",
             "A successful report is billed at the verified cost of this request."
           ]
@@ -22230,6 +22254,7 @@
         "x-aisa-constraints": {
           "notes": [
             "Monthly visits cover up to the three most recent months in the report. Engagement measurements are available only for the measurement month. Other months can have null engagement fields.",
+            "When an explicit date request returns an empty report, HTTP 404 no_data incurs no charge. If available, error.available_months lists up to 120 months in ascending YYYY-MM order.",
             "Include at least one of visits, bounce_rate, average_visit_duration or pages_per_visit. Other requested metrics can be null. A valid range longer than three months returns HTTP 404 (no_data) without an upstream call or customer charge. Specify an explicit range of one to three complete months.",
             "Fields without supporting data can be null and are listed in meta.missing_fields.",
             "A successful report is billed at the verified cost of this request."
