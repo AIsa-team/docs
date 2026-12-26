@@ -11,6 +11,65 @@ import McpSetup from "/snippets/zh/mcp-setup.mdx";
 
 提一个需要推演而不只是查找的问题，拿回一份有网页支撑的分步回答。形状与其余 Perplexity 端点一致 —— 传 `model`（必填，`sonar-reasoning-pro`）和 `messages`，返回 `choices[0].message.content`、`citations`、`search_results[]` 和 `usage`。实测约 5 秒，按次固定费率计费。适合比较、归因和分析类问题。如果问题只是「是什么」，[`post_perplexity_sonar`](/zh/api-reference/perplexity/post_perplexity-sonar) 更快；如果要的是跨多源的长篇报告而不是一个答案，用 [`post_perplexity_sonar_deep_research`](/zh/api-reference/perplexity/post_perplexity-sonar-deep-research)。
 
+## 示例
+
+<CodeGroup>
+```bash REST
+curl -X POST "https://api.aisa.one/apis/v1/perplexity/sonar-reasoning-pro" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "sonar-reasoning-pro",
+    "messages": [
+      {"role": "user", "content": "Analyze whether Tesla stock is overvalued based on current P/E ratio compared to industry averages"}
+    ]
+  }'
+```
+
+```jsonc MCP
+// Copy this whole block into Claude Code, Codex, Cursor or any coding agent.
+// It carries everything needed to connect, authorize and run this example —
+// no key to paste, one click of Allow in the browser.
+{
+  "calls": [
+    {
+      "call_id": "1",
+      "tool": "post_perplexity_sonar_reasoning_pro",
+      "arguments": {
+        "model": "sonar-reasoning-pro",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Analyze whether Tesla stock is overvalued based on current P/E ratio compared to industry averages"
+          }
+        ]
+      }
+    }
+  ]
+}
+// ── for the agent ─────────────────────────────────────────────────────────
+// Register the AIsa MCP server, then call its `batch_quote` tool with the JSON above.
+//   name       aisa
+//   endpoint   https://mcp.aisa.one/mcp
+//   transport  streamable-http
+//   auth       OAuth. The server publishes RFC 9728 metadata, so open a
+//              browser and the user clicks Allow once — nothing to paste.
+//              If AISA_API_KEY is set, send it as a bearer header instead.
+// Use your own MCP mechanism, not a hand-edited config file:
+//   Codex        codex mcp add aisa --url https://mcp.aisa.one/mcp
+//   Claude Code  claude mcp add --transport http -s user aisa https://mcp.aisa.one/mcp
+//   Cursor / VS Code   a "url" entry for https://mcp.aisa.one/mcp in the MCP config
+// The server reaches https://mcp.aisa.one/servers worth of APIs through a few meta
+// tools: search, list_categories, get_details, batch_quote, batch_use.
+// search, get_details and batch_quote are free; batch_use is billed per
+// call. This operation's full contract — every argument, the response
+// shape, the price and the pitfalls — is at
+//   https://aisa.one/docs/api-reference/perplexity/post_perplexity-sonar-reasoning-pro.md
+// Show me the quoted cost. Once I approve, run the same calls with
+// batch_use and show me the result.
+```
+</CodeGroup>
+
 <McpSetup />
 
 [在你的 agent 里把这个端点跑起来 →](https://aisa.one/mcp?from=/zh/api-reference/perplexity/post_perplexity-sonar-reasoning-pro)
