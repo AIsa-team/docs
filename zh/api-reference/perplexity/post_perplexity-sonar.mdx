@@ -11,6 +11,65 @@ import McpSetup from "/snippets/zh/mcp-setup.mdx";
 
 提一个问题，拿回一段带网页引用的文字答案，而不是一堆需要自己读的链接。请求体是 OpenAI chat-completions 形状：`model`（必填，`sonar`）和 `messages`。返回 `choices[0].message.content` 作为正文，外加 `citations`（URL 字符串数组）、`search_results[]`（含 `title`、`url`、`snippet`、`date`、`source`）和一个 `usage` 块。实测约 3 秒。按次固定费率计费。这是四个 Perplexity 端点里最快最便宜的一个，适合单个事实性问题。问题分多个部分时升级到 [`post_perplexity_sonar_pro`](/zh/api-reference/perplexity/post_perplexity-sonar-pro)，需要一步步推演时用 [`post_perplexity_sonar_reasoning_pro`](/zh/api-reference/perplexity/post_perplexity-sonar-reasoning-pro)。如果你要的是可遍历的结果而不是成段文字，用 [`post_tavily_search`](/zh/api-reference/search/post_tavily-search)；`post_exa_answer` 用语义检索回答同一类问题。
 
+## 示例
+
+<CodeGroup>
+```bash REST
+curl -X POST "https://api.aisa.one/apis/v1/perplexity/sonar" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "sonar",
+    "messages": [
+      {"role": "user", "content": "What are the latest developments in quantum computing?"}
+    ]
+  }'
+```
+
+```jsonc MCP
+// Copy this whole block into Claude Code, Codex, Cursor or any coding agent.
+// It carries everything needed to connect, authorize and run this example —
+// no key to paste, one click of Allow in the browser.
+{
+  "calls": [
+    {
+      "call_id": "1",
+      "tool": "post_perplexity_sonar",
+      "arguments": {
+        "model": "sonar",
+        "messages": [
+          {
+            "role": "user",
+            "content": "What are the latest developments in quantum computing?"
+          }
+        ]
+      }
+    }
+  ]
+}
+// ── for the agent ─────────────────────────────────────────────────────────
+// Register the AIsa MCP server, then call its `batch_quote` tool with the JSON above.
+//   name       aisa
+//   endpoint   https://mcp.aisa.one/mcp
+//   transport  streamable-http
+//   auth       OAuth. The server publishes RFC 9728 metadata, so open a
+//              browser and the user clicks Allow once — nothing to paste.
+//              If AISA_API_KEY is set, send it as a bearer header instead.
+// Use your own MCP mechanism, not a hand-edited config file:
+//   Codex        codex mcp add aisa --url https://mcp.aisa.one/mcp
+//   Claude Code  claude mcp add --transport http -s user aisa https://mcp.aisa.one/mcp
+//   Cursor / VS Code   a "url" entry for https://mcp.aisa.one/mcp in the MCP config
+// The server reaches https://mcp.aisa.one/servers worth of APIs through a few meta
+// tools: search, list_categories, get_details, batch_quote, batch_use.
+// search, get_details and batch_quote are free; batch_use is billed per
+// call. This operation's full contract — every argument, the response
+// shape, the price and the pitfalls — is at
+//   https://aisa.one/docs/api-reference/perplexity/post_perplexity-sonar.md
+// Show me the quoted cost. Once I approve, run the same calls with
+// batch_use and show me the result.
+```
+</CodeGroup>
+
 <McpSetup />
 
 [在你的 agent 里把这个端点跑起来 →](https://aisa.one/mcp?from=/zh/api-reference/perplexity/post_perplexity-sonar)
