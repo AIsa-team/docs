@@ -1,4 +1,5 @@
 import json
+import shlex
 from pathlib import Path
 import sys
 import tempfile
@@ -46,6 +47,47 @@ class DevReleaseTests(unittest.TestCase):
         self.assertEqual(doc['info']['x-aisa-dev-projection']['source_sha256'], sha(raw))
         self.assertEqual(doc['info']['x-aisa-document'], {'source_document_hash': 'original'})
         # The next input already uses the dev environment. Preserve its exact bytes.
+        self.assertEqual(project_openapi(output)[1], output)
+
+    def test_coingecko_get_projects_fixed_sample_and_only_customer_pricing(self):
+        prod = 'https://api.aisa.one'
+        path = '/apis/v1/coingecko/coins/{id}/ohlc'
+        pricing = {'customer_pricing': 'fixed_success', 'default_request_estimate_usd': 0.008,
+                   'estimate_source': 'profile_seed'}
+        payload = {'example': {'unit_rate_usd': 1, 'url': prod}}
+        custom = {'lang': 'python', 'label': 'User sample', 'source': prod}
+        op = {'parameters': [{'name': name, 'in': location, 'required': True,
+                              'examples': {'default': {'value': value}}}
+                             for name, location, value in [('id', 'path', 'bitcoin'),
+                                                           ('days', 'query', '7'), ('vs_currency', 'query', 'usd')]],
+              'x-aisa-status': 'enabled', 'x-aisa-revision': {'profile_ref': 'internal'},
+              'x-aisa-pricing': {**pricing, 'cost_contract': 'response_units', 'unit_rate_usd': 0.000001,
+                                 'unit': 'provider_credit', 'evidence_source': 'response_body'},
+              'responses': payload, 'x-codeSamples': [custom, {'lang': 'text', 'label': 'Reference example',
+                                                              'source': 'curl ' + prod}]}
+        for aggregate in (False, True):
+            item = {**op, 'servers': [{'url': prod}]} if aggregate else op
+            raw = json.dumps({'info': {}, 'servers': [{'url': prod + ('/apis/v1' if aggregate else '')}],
+                              'paths': {path: {'get': item}, '/other': {'get': op}}}).encode()
+            doc, projected = project_openapi(raw)
+            public = doc['paths'][path]['get']
+            self.assertEqual(public['x-aisa-pricing'], pricing)
+            self.assertNotIn('x-aisa-revision', public)
+            self.assertEqual(public['responses'], payload)
+            self.assertEqual(public['x-codeSamples'][1], custom)
+            args = shlex.split(public['x-codeSamples'][0]['source'], comments=True)
+            self.assertEqual(args[args.index('--url') + 1], DEV_API + '/apis/v1/coingecko/coins/bitcoin/ohlc?days=7&vs_currency=usd')
+            self.assertEqual(doc['paths']['/other']['get'], op)
+            self.assertEqual(project_openapi(projected)[1], projected)
+
+    def test_coingecko_incomplete_sample_does_not_fall_back_to_production(self):
+        path = '/apis/v1/coingecko/coins/{id}'
+        op = {'parameters': [{'name': 'id', 'in': 'path', 'required': True}],
+              'x-codeSamples': [{'lang': 'text', 'label': 'Reference example',
+                                 'source': 'curl https://api.aisa.one' + path}]}
+        raw = json.dumps({'info': {}, 'servers': [{'url': DEV_API}], 'paths': {path: {'get': op}}}).encode()
+        doc, output = project_openapi(raw)
+        self.assertNotIn('x-codeSamples', doc['paths'][path]['get'])
         self.assertEqual(project_openapi(output)[1], output)
 
     def test_published_slug_restores_archived_binding_and_repeats_exactly(self):

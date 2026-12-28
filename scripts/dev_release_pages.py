@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from contract_page_links import operations, page_reference
 from fetch_runtime_release import decode, sha
 from mintlify_response_schema import normalize_response_refs
+from playground_examples import add_get_code_sample
 from pull_openapi import (existing_page_references, generate_pages, refresh_legacy_page_blocks,
                           refresh_localized_documents)
 from readable_contract_notes import strip_generated_block
@@ -34,6 +35,30 @@ DISABLED_NOTES = {
 }
 
 
+def project_coingecko_get(op, path, servers):
+    # Older immutable releases carry supplier accounting next to the fixed
+    # customer price. Only project operation metadata, never response fields.
+    changed = 'x-aisa-revision' in op
+    op.pop('x-aisa-revision', None)
+    pricing = op.get('x-aisa-pricing', {})
+    if pricing.get('customer_pricing') == 'fixed_success':
+        for key in ('cost_contract', 'unit_rate_usd', 'evidence_source', 'request_cost_drivers',
+                    'customer_multiplier', 'minimum_cost_usd', 'unit'):
+            if key in pricing:
+                del pricing[key]
+                changed = True
+    samples = op.get('x-codeSamples', [])
+    custom = [s for s in samples if not (s.get('lang') == 'text' and s.get('label') == 'Reference example')]
+    if len(custom) != len(samples):
+        # A missing example must not leave the old production command in place.
+        op['x-codeSamples'] = custom
+        add_get_code_sample(op, path, servers)
+        if not op['x-codeSamples']:
+            del op['x-codeSamples']
+        changed |= samples != op.get('x-codeSamples')
+    return changed
+
+
 def project_openapi(raw):
     document = decode(raw)
     changed = False
@@ -52,6 +77,11 @@ def project_openapi(raw):
             parsed = urlsplit(url)
             if parsed.scheme == 'https' and parsed.netloc == 'api.aisa.one':
                 server['url'] = parsed._replace(netloc='dev-api.aisa.one').geturl()
+                changed = True
+    for path, method, op in operations(document):
+        if method == 'get' and path.startswith('/apis/v1/coingecko/'):
+            servers = op.get('servers') or document['paths'][path].get('servers') or document.get('servers')
+            if project_coingecko_get(op, path, servers):
                 changed = True
     if not changed:
         return document, raw
