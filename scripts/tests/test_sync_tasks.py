@@ -559,6 +559,49 @@ class PricingTests(unittest.TestCase):
         self.assertEqual("0", usd(0))
         self.assertIn("正常查空不收费", pricing_markdown(d, "zh"))
 
+    def test_people_search_conditions_and_minimums_follow_the_selected_revision(self):
+        d = detail("people.search")
+        by = {"input": "company_scope", "values": {"without_domains": {"normal": 12000},
+              "with_domains": {"normal": 35000}}, "minimum_micros_usd": {"with_domains": 72000, "without_domains": 46000}}
+        d["pricing"]["price_by"] = by
+        for geo in (False, True):
+            if geo:
+                by["values"]["precise_location"] = {"normal": 600000}
+                by["minimum_micros_usd"]["precise_location"] = 600000
+            for lang, geo_label, domain, other, automatic in (
+                    ("en", "Both countries and locations are nonempty", "company_domains is nonempty", "Any other valid request", "first matching row"),
+                    ("zh", "countries 和 locations 均非空", "company_domains 非空", "其他有效请求", "第一个匹配的档位")):
+                page = pricing_markdown(d, lang)
+                self.assertIn(automatic, page)
+                rows = [line for line in page.splitlines() if line.startswith("| ")][2:]
+                expected = [(domain, "0.035 | 0.072"), (other, "0.012 | 0.046")]
+                if geo:
+                    expected.insert(0, (geo_label, "0.6 | 0.6"))
+                self.assertEqual(len(rows), len(expected))
+                for row, (label, amounts) in zip(rows, expected):
+                    self.assertIn(label, html.unescape(row))
+                    self.assertIn(amounts, row)
+                self.assertIn("empty result is not charged" if lang == "en" else "正常查空不收费", page)
+                self.assertIn("greater of" if lang == "en" else "较高者", page)
+
+    def test_global_and_partial_per_unit_minimums(self):
+        d = detail("company.list_emails")
+        p = d["pricing"]
+        p["minimum_micros_usd"] = 67000
+        self.assertIn("All valid inputs | Per delivered item | 0.12 | 0.067", pricing_markdown(d, "en"))
+        self.assertIn("非空最低收费 (USD)", pricing_markdown(d, "zh"))
+        p.pop("minimum_micros_usd")
+        self.assertNotIn("Minimum for a nonempty result", pricing_markdown(d, "en"))
+        p["price_by"] = {"input": "platform", "values": {key: {"normal": 1400} for key in ("x", "other")},
+                         "minimum_micros_usd": {"x": 62000}}
+        page = pricing_markdown(d, "en")
+        self.assertIn("platform = x | Per delivered item | 0.0014 | 0.062", page)
+        self.assertIn("platform = other | Per delivered item | 0.0014 | 0 |", page)
+        for invalid in ({"x": -2}, {"unpriced": 5000}, {"x": True}, []):
+            p["price_by"]["minimum_micros_usd"] = invalid
+            with self.assertRaises(ValueError):
+                pricing_markdown(d, "en")
+
     def test_parameter_table_never_presents_representative_base_as_every_input_price(self):
         d = detail("research.discover")
         d["pricing"]["tiers_micros_usd"] = {"normal": 999999}
