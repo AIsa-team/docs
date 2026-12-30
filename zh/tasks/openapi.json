@@ -4,10 +4,10 @@
     "title": "AIsa Tasks",
     "version": "1",
     "x-aisa-runtime-release": {
-      "artifact_revision": "4d040ae0978253c574415d03df33345874495a43f942714c17fa984a9e240998",
-      "compiler_revision": "2da00b98333aa07713b2e3b77500c1612e41a79f",
-      "source_digest": "5400e7fca11f10e596aa2839e8cf84016b1d0941c67b09cfc7492ab8d83f529e",
-      "generation": 9061
+      "artifact_revision": "330a4979efd2c77aca2a31a7423535b94a4ab7337cd7ea914b8d35f77feee976",
+      "compiler_revision": "04e487143a97d7b01a1be805c6d9535d3e45cdc6",
+      "source_digest": "dea3b918ab7cdcced80fa2c8c55fc926440cf8c2b2af74c282b60708e61fbed3",
+      "generation": 9071
     }
   },
   "servers": [
@@ -55652,7 +55652,7 @@
                 "minimum": 10,
                 "maximum": 20,
                 "default": 20,
-                "description": "最多返回的邮箱数量，取值 10 到 20（默认 20）。超出此范围的值会被拒绝。实际返回可能少于该数量，只按实际返回的邮箱计费。"
+                "description": "最多返回的邮箱数量，取值 10 到 20（默认 20）。超出此范围的值会被拒绝。实际返回可能少于该数量。"
               }
             },
             "required": [
@@ -149266,13 +149266,13 @@
           },
           "pricing": {
             "kind": "fixed_success",
-            "revision": 2,
+            "revision": 3,
             "currency": "USD",
             "unit": "successful_request",
             "tiers_micros_usd": {
-              "normal": 21600,
-              "svip": 21600,
-              "vip": 21600
+              "normal": 25200,
+              "svip": 25200,
+              "vip": 25200
             },
             "apply_plan_multiplier": false,
             "plan_policy": {
@@ -149997,7 +149997,7 @@
       "post": {
         "operationId": "task_company.list_emails",
         "summary": "列出公司邮箱",
-        "description": "列出公司域名下公开的邮箱地址，跨来源去重。结果为个人数据；已知无法投递的地址不返回，人名为占位符（例如 Jane Doe）或地址拼写的是另一个名字的记录也不返回。",
+        "description": "列出公司域名下公开的邮箱地址，跨来源去重。结果为个人数据；已知无法投递的地址不返回，人名为占位符（例如 Jane Doe）或地址拼写的是另一个名字的记录也不返回。 返回结果时，基础收费取实际交付条数乘以单价与最低收费中的较高者。最低收费见 pricing.minimum_micros_usd，单位为百万分之一美元。返回零条免费。",
         "tags": [
           "任务"
         ],
@@ -150053,7 +150053,7 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 1,
+            "revision": 2,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
@@ -150061,6 +150061,7 @@
               "svip": 8400,
               "vip": 8400
             },
+            "minimum_micros_usd": 67000,
             "apply_plan_multiplier": false,
             "plan_policy": {
               "version": "e70a0959cd1b93b84ae16dffd7a538273ddb9c1d46277b82823c37ff1b6bc0fb",
@@ -152276,7 +152277,7 @@
       "post": {
         "operationId": "task_people.find_profile_url",
         "summary": "查找个人 LinkedIn 主页",
-        "description": "根据邮箱地址，或根据姓名、职位与公司信息查找某人的规范化个人 LinkedIn 主页 URL。公司主页或非个人档案链接不会算作命中。",
+        "description": "使用邮箱、姓名加公司或职位加公司查找个人 LinkedIn 主页。邮箱优先，每次最多查询一个来源。公司主页或非个人档案链接不会算作命中。",
         "tags": [
           "任务"
         ],
@@ -152324,7 +152325,7 @@
         "x-aisa-task": {
           "version": 1,
           "status": "beta",
-          "strategy": "waterfall",
+          "strategy": "waterfall+custom",
           "billing": {
             "mode": "fixed"
           },
@@ -152584,7 +152585,7 @@
       "post": {
         "operationId": "task_people.search",
         "summary": "按职位、公司、职级或地区搜索人员",
-        "description": "按职位、职级、部门、公司、国家地区或关键词搜索专业人员，跨来源去重合并并返回不超过 limit 条记录。每个参与调用的来源都必须支持全部请求的筛选条件。",
+        "description": "按职位、职级、部门、公司、国家地区或关键词搜索专业人员，跨来源去重合并并返回不超过 limit 条记录。每个参与调用的来源都必须支持全部请求的筛选条件。 返回结果时，基础收费取实际交付条数乘以单价与所选输入值的最低收费中的较高者。各输入值的最低收费见 pricing.price_by.minimum_micros_usd，单位为百万分之一美元。未设最低收费的输入值按实际条数计价，返回零条免费。 系统自动选择 company_scope 档位。company_domains 数组非空时使用 with_domains，其他有效请求使用 without_domains。",
         "tags": [
           "任务"
         ],
@@ -152640,13 +152641,32 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 2,
+            "revision": 3,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
               "normal": 12000,
               "svip": 12000,
               "vip": 12000
+            },
+            "price_by": {
+              "input": "company_scope",
+              "values": {
+                "with_domains": {
+                  "normal": 35000,
+                  "svip": 35000,
+                  "vip": 35000
+                },
+                "without_domains": {
+                  "normal": 12000,
+                  "svip": 12000,
+                  "vip": 12000
+                }
+              },
+              "minimum_micros_usd": {
+                "with_domains": 72000,
+                "without_domains": 46000
+              }
             },
             "apply_plan_multiplier": false,
             "plan_policy": {

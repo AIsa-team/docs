@@ -4,10 +4,10 @@
     "title": "AIsa Tasks",
     "version": "1",
     "x-aisa-runtime-release": {
-      "artifact_revision": "4d040ae0978253c574415d03df33345874495a43f942714c17fa984a9e240998",
-      "compiler_revision": "2da00b98333aa07713b2e3b77500c1612e41a79f",
-      "source_digest": "5400e7fca11f10e596aa2839e8cf84016b1d0941c67b09cfc7492ab8d83f529e",
-      "generation": 9061
+      "artifact_revision": "330a4979efd2c77aca2a31a7423535b94a4ab7337cd7ea914b8d35f77feee976",
+      "compiler_revision": "04e487143a97d7b01a1be805c6d9535d3e45cdc6",
+      "source_digest": "dea3b918ab7cdcced80fa2c8c55fc926440cf8c2b2af74c282b60708e61fbed3",
+      "generation": 9071
     }
   },
   "servers": [
@@ -55652,7 +55652,7 @@
                 "minimum": 10,
                 "maximum": 20,
                 "default": 20,
-                "description": "Maximum number of addresses to return, from 10 to 20 (default 20). A value outside this range is rejected. Fewer addresses can come back, and only the returned addresses are billed."
+                "description": "Maximum number of addresses to return, from 10 to 20 (default 20). A value outside this range is rejected. The result may contain fewer addresses."
               }
             },
             "required": [
@@ -149266,13 +149266,13 @@
           },
           "pricing": {
             "kind": "fixed_success",
-            "revision": 2,
+            "revision": 3,
             "currency": "USD",
             "unit": "successful_request",
             "tiers_micros_usd": {
-              "normal": 21600,
-              "svip": 21600,
-              "vip": 21600
+              "normal": 25200,
+              "svip": 25200,
+              "vip": 25200
             },
             "apply_plan_multiplier": false,
             "plan_policy": {
@@ -149997,7 +149997,7 @@
       "post": {
         "operationId": "task_company.list_emails",
         "summary": "List company emails",
-        "description": "List published email addresses at a company domain, deduplicated across sources. The result is personal data. Addresses known to be undeliverable are left out, and so are rows whose person is a placeholder (such as Jane Doe) or whose address spells another first name than the person's.",
+        "description": "List published email addresses at a company domain, deduplicated across sources. The result is personal data. Addresses known to be undeliverable are left out, and so are rows whose person is a placeholder (such as Jane Doe) or whose address spells another first name than the person's. For a nonempty result, the base charge is the greater of the delivered item subtotal and pricing.minimum_micros_usd (millionths of a US dollar). An empty result is free.",
         "tags": [
           "Tasks"
         ],
@@ -150053,7 +150053,7 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 1,
+            "revision": 2,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
@@ -150061,6 +150061,7 @@
               "svip": 8400,
               "vip": 8400
             },
+            "minimum_micros_usd": 67000,
             "apply_plan_multiplier": false,
             "plan_policy": {
               "version": "e70a0959cd1b93b84ae16dffd7a538273ddb9c1d46277b82823c37ff1b6bc0fb",
@@ -152276,7 +152277,7 @@
       "post": {
         "operationId": "task_people.find_profile_url",
         "summary": "Find a person's LinkedIn profile URL",
-        "description": "Resolve a person's canonical personal LinkedIn profile URL from their email address or from their name, job title and company. Company pages and non-profile URLs are never treated as hits.",
+        "description": "Resolve a person's canonical personal LinkedIn profile URL from their email address, their name and company, or a job title and company. Email takes precedence. Each request tries at most one source. Company pages and non-profile URLs are never treated as hits.",
         "tags": [
           "Tasks"
         ],
@@ -152324,7 +152325,7 @@
         "x-aisa-task": {
           "version": 1,
           "status": "beta",
-          "strategy": "waterfall",
+          "strategy": "waterfall+custom",
           "billing": {
             "mode": "fixed"
           },
@@ -152584,7 +152585,7 @@
       "post": {
         "operationId": "task_people.search",
         "summary": "Search people by role, company or location",
-        "description": "Discover professionals matching job titles, seniority levels, departments, companies, countries or keywords, deduplicated across sources up to limit. Every selected source applies all requested hard filters.",
+        "description": "Discover professionals matching job titles, seniority levels, departments, companies, countries or keywords, deduplicated across sources up to limit. Every selected source applies all requested hard filters. For a nonempty result, the base charge is the greater of the delivered item subtotal and the minimum for the selected input in pricing.price_by.minimum_micros_usd (millionths of a US dollar). An input without a minimum is billed per delivered item. An empty result is free. The API selects company_scope automatically. A nonempty company_domains array selects with_domains. Other valid requests use without_domains.",
         "tags": [
           "Tasks"
         ],
@@ -152640,13 +152641,32 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 2,
+            "revision": 3,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
               "normal": 12000,
               "svip": 12000,
               "vip": 12000
+            },
+            "price_by": {
+              "input": "company_scope",
+              "values": {
+                "with_domains": {
+                  "normal": 35000,
+                  "svip": 35000,
+                  "vip": 35000
+                },
+                "without_domains": {
+                  "normal": 12000,
+                  "svip": 12000,
+                  "vip": 12000
+                }
+              },
+              "minimum_micros_usd": {
+                "with_domains": 72000,
+                "without_domains": 46000
+              }
             },
             "apply_plan_multiplier": false,
             "plan_policy": {
