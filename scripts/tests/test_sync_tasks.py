@@ -571,7 +571,7 @@ class PricingTests(unittest.TestCase):
             for lang, geo_label, domain, other, automatic in (
                     ("en", "Both countries and locations are nonempty", "company_domains is nonempty", "Any other valid request", "first matching row"),
                     ("zh", "countries 和 locations 均非空", "company_domains 非空", "其他有效请求", "第一个匹配的档位")):
-                page = pricing_markdown(d, lang)
+                page = sync.task_page(d, lang)
                 self.assertIn(automatic, page)
                 rows = [line for line in page.splitlines() if line.startswith("| ")][2:]
                 expected = [(domain, "0.035 | 0.072"), (other, "0.012 | 0.046")]
@@ -581,7 +581,10 @@ class PricingTests(unittest.TestCase):
                 for row, (label, amounts) in zip(rows, expected):
                     self.assertIn(label, html.unescape(row))
                     self.assertIn(amounts, row)
-                self.assertIn("empty result is not charged" if lang == "en" else "正常查空不收费", page)
+                self.assertIn("both the quote and the amount reserved at execution" if lang == "en" else "报价和执行时的预扣金额", page)
+                self.assertIn("max(requested units × unit price, applicable minimum)" if lang == "en" else "max(请求单位数 × 单价, 适用最低收费)", page)
+                self.assertIn("quoting neither executes the Task nor reserves funds" if lang == "en" else "报价不执行任务，也不预扣资金", page)
+                self.assertIn("empty result is not charged. The full reservation is released" if lang == "en" else "正常查空不收费，预扣金额全额释放", page)
                 self.assertIn("greater of" if lang == "en" else "较高者", page)
 
     def test_global_and_partial_per_unit_minimums(self):
@@ -590,13 +593,16 @@ class PricingTests(unittest.TestCase):
         p["minimum_micros_usd"] = 67000
         self.assertIn("All valid inputs | Per delivered item | 0.12 | 0.067", pricing_markdown(d, "en"))
         self.assertIn("非空最低收费 (USD)", pricing_markdown(d, "zh"))
+        self.assertIn("报价和执行时的预扣金额", pricing_markdown(d, "zh"))
         p.pop("minimum_micros_usd")
         self.assertNotIn("Minimum for a nonempty result", pricing_markdown(d, "en"))
+        self.assertNotIn("报价和执行时的预扣金额", pricing_markdown(d, "zh"))
         p["price_by"] = {"input": "platform", "values": {key: {"normal": 1400} for key in ("x", "other")},
                          "minimum_micros_usd": {"x": 62000}}
         page = pricing_markdown(d, "en")
         self.assertIn("platform = x | Per delivered item | 0.0014 | 0.062", page)
         self.assertIn("platform = other | Per delivered item | 0.0014 | 0 |", page)
+        self.assertIn("both the quote and the amount reserved at execution", page)
         for invalid in ({"x": -2}, {"unpriced": 5000}, {"x": True}, []):
             p["price_by"]["minimum_micros_usd"] = invalid
             with self.assertRaises(ValueError):
