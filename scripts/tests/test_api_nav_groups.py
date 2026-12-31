@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import api_nav_groups
 import regroup_api_reference
 from api_nav_groups import nav_pages, regroup
-from pull_openapi import generate_pages
+from pull_openapi import generate_pages, operations
 from regroup_api_reference import (regroup_docs, platform_rows, platform_index, index_pages, INDEX_PAGE,
                                    category_rows, category_cards, card_body, CARDS_START, CARDS_END,
                                    ENDPOINTS_START, ENDPOINTS_END, overview_pages)
@@ -384,11 +384,17 @@ class DataFindabilityTests(unittest.TestCase):
             self.assertNotIn(label('Global Trade & Customs'), names, language)
 
     def test_chinese_platforms_share_one_shelf(self):
-        names, _ = self.shelf('en', 'Social', 'Chinese platforms')
-        self.assertEqual(names[:2], ['Douyin', 'Xiaohongshu'])
-        self.assertIn('Douban', names)
-        names, label = self.shelf('zh', 'Social', 'Chinese platforms')
-        self.assertEqual(names[:2], [label('Douyin'), label('Xiaohongshu')])
+        social = next(c for c in self.config['categories'] if c['name'] == 'Social')
+        shelf = next(s for s in social['shelves'] if s['name'] == 'Chinese platforms')
+        self.assertIn('Douban', shelf['groups'])
+
+        # The shelf assignment persists even when every Douban operation is disabled.
+        douban = json.loads((ROOT / 'openapi/douban.json').read_text())
+        visible = any(op.get('x-aisa-status') != 'disabled' for _, _, op in operations(douban))
+        for language in ('en', 'zh'):
+            names, label = self.shelf(language, 'Social', 'Chinese platforms')
+            self.assertEqual(names[:2], [label('Douyin'), label('Xiaohongshu')], language)
+            self.assertEqual(label('Douban') in names, visible, language)
 
     def test_data_tab_holds_its_overview_and_connect_and_old_guides_sit_lower(self):
         for language, prefix, tabs in (('en', '', ('Data', 'Integrations', 'Docs', 'Help')),
