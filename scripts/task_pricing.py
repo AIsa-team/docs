@@ -145,15 +145,20 @@ def pricing_markdown(detail, language):
             raise ValueError("Task price unit and settlement disagree")
         if zh:
             lines.append(f"执行时按 `ceil({text(estimate)} / {size})` 个单位预扣，最多 {maximum} 个单位。")
+        else:
+            lines.append(f"Execution reserves for `ceil({text(estimate)} / {size})` units, up to {maximum} units.")
+        if minimum or minimums:
+            lines.append("请求至少一个单位时，报价和执行时的预扣金额均为 `max(请求单位数 × 单价, 适用最低收费)`。" if zh else
+                         "For requests of at least one unit, both the quote and the amount reserved at execution equal `max(requested units × unit price, applicable minimum)`.")
+        if zh:
             lines.append("按实际交付数量结算，上限为预扣数量；未使用的预扣金额释放。" if settlement == "delivered_units" else
                          "成功请求按请求单位数量结算，不按实际交付条数结算。")
         else:
-            lines.append(f"Execution reserves for `ceil({text(estimate)} / {size})` units, up to {maximum} units.")
             lines.append("Settlement uses delivered units, capped at reserved units; unused reservation is released." if settlement == "delivered_units" else
                          "A successful request settles the requested units, rather than the number of delivered items.")
     if minimum or minimums:
         if unit == "delivered_item":
-            lines.append("交付一条或多条时，实收取实际交付条数乘以单价与该档最低收费中的较高者。" if zh else
+            lines.append("交付至少一条时，按实际交付条数乘以单价与适用最低收费中的较高者结算。" if zh else
                          "For one or more delivered items, the charge is the greater of the delivered item count times the unit price and the applicable minimum.")
         else:
             lines.append("成功请求按请求单位数乘以单价与该档最低收费中的较高者结算。" if zh else
@@ -166,7 +171,10 @@ def pricing_markdown(detail, language):
             lines.append(f"对于 {values}：请求价格 = `ceil({quantity} / {scale['unit_size']}) × 所选单价`，总额向上取整到 USD {rounding} 的倍数；请求数量上限 {scale['max_quantity']}。成功返回较少结果仍按请求数量计价。")
         else:
             lines.append(f"For {values}: request price = `ceil({quantity} / {scale['unit_size']}) × selected unit price`, rounded up once to a multiple of USD {rounding}; maximum requested quantity {scale['max_quantity']}. A successful partial result still charges the requested size.")
-    lines.append("成功交付才收费；正常查空不收费。" if zh else "Successful delivery is charged; a normal empty result is not charged.")
+    if minimum or minimums:
+        lines.append("正常查空不收费，预扣金额全额释放。" if zh else "A normal empty result is not charged. The full reservation is released.")
+    else:
+        lines.append("成功交付才收费；正常查空不收费。" if zh else "Successful delivery is charged; a normal empty result is not charged.")
     policy = p.get("plan_policy")
     if not isinstance(policy, dict):
         raise ValueError("Missing Task plan policy")
