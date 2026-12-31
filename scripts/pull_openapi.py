@@ -369,6 +369,9 @@ def generate_pages(root: Path, provider: str, document: dict, changes: dict, pre
                     text = re.sub(pattern, lambda _: block, text, flags=re.S) if re.search(pattern, text, re.S) else text + block
                 else:
                     text = re.sub(pattern, "", text, flags=re.S)
+                if provider == 'apollo':
+                    from apollo_reference import refresh_page
+                    text = refresh_page(text, operation, language)
                 text = update_disabled_indexing(text, disabled)
                 def translated_note(note):
                     try:

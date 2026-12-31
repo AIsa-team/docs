@@ -118,8 +118,8 @@ def request_details(operation, document, method, path, spec_path, language="en")
         lines.append("- **" + safe(parameter.get("name", "?")) + ":** " + safe(str(parameter.get("in", "?"))) + "; " + required)
     # Spec #1285 R1: projected catalogs link their customer-facing copy
     # (openapi-public/, provenance removed) instead of the formal file.
-    from public_projection import link_catalogs, public_path
-    lines += ["", "[" + t("Complete OpenAPI definition", "完整 OpenAPI 定义") + "](https://aisa.one/docs/" + public_path(spec_path, link_catalogs()) + ")", "",
+    from public_projection import definition_path
+    lines += ["", "[" + t("Complete OpenAPI definition", "完整 OpenAPI 定义") + "](https://aisa.one/docs/" + definition_path(spec_path, document) + ")", "",
               t("Effective request declaration (including authentication and referenced schemas):", "有效请求声明（包括认证和引用的 schema）："), ""]
     from public_projection import strip
     request = strip(request)
