@@ -77,17 +77,39 @@ def digest(value):
                                                  ensure_ascii=False).encode()).hexdigest()
 
 
-def load_catalogs(path=CATALOGS):
+def reviewed_catalogs(path):
     document = json.loads(Path(path).read_text())
     if document.get('schema_version') != 1:
         raise ValueError('unsupported public projection list version')
     catalogs = document.get('catalogs')
-    if not isinstance(catalogs, list) or catalogs != sorted(set(catalogs)):
-        raise ValueError('public projection catalogs must be a sorted list of unique ids')
-    for name in catalogs:
+    conditional = document.get('on_runtime_example', [])
+    for group in (catalogs, conditional):
+        if not isinstance(group, list) or group != sorted(set(group)):
+            raise ValueError('public projection catalogs must be a sorted list of unique ids')
+    if set(catalogs).intersection(conditional):
+        raise ValueError('duplicate public projection catalog')
+    for name in catalogs + conditional:
         if not isinstance(name, str) or not name or '/' in name or name.startswith('.') or name == 'openapi':
             raise ValueError('invalid public projection catalog id: ' + repr(name))
-    return catalogs
+    return catalogs, conditional
+
+
+def has_runtime_example(document):
+    return any('x-aisa-example' in op for item in document['paths'].values()
+               for op in item.values() if isinstance(op, dict))
+
+
+def load_catalogs(path=CATALOGS):
+    catalogs, conditional = reviewed_catalogs(path)
+    # Activate both locales with the first Runtime example. Once projected,
+    # keep the formal files private even if the last example disappears.
+    root = Path(path).parent.parent
+    for name in conditional:
+        source = root / 'openapi' / (name + '.json')
+        published = root / PUBLIC_DIR / (name + '.json')
+        if published.is_file() or (source.is_file() and has_runtime_example(json.loads(source.read_text()))):
+            catalogs.append(name)
+    return sorted(catalogs)
 
 
 def customer_pricing(pricing):
@@ -199,6 +221,11 @@ def project(document, language="en"):
                 remove_price_summary(operation)
             if method in {'get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'} and isinstance(operation, dict):
                 normalize_response_refs(operation)
+                if route.startswith('/apis/v1/apollo/'):
+                    from apollo_reference import guidance
+                    copy_text = guidance(operation, language)
+                    if copy_text:
+                        operation['description'] = '\n\n'.join(copy_text)
                 drop_internal_notes(operation)
                 if 'x-aisa-example' in operation or method.upper() + ' ' + route in evidence_scope():
                     mark_example_verification(operation, language)
@@ -227,15 +254,19 @@ def public_path(spec_path, catalogs):
     return spec_path
 
 
-_LINK_CATALOGS = None
-
-
+@lru_cache(maxsize=1)
 def link_catalogs():
-    """Projected catalog ids of this checkout (cached; empty without a list)."""
-    global _LINK_CATALOGS
-    if _LINK_CATALOGS is None:
-        _LINK_CATALOGS = frozenset(load_catalogs()) if CATALOGS.is_file() else frozenset()
-    return _LINK_CATALOGS
+    if not CATALOGS.is_file():
+        return frozenset(), frozenset()
+    return frozenset(load_catalogs()), frozenset(reviewed_catalogs(CATALOGS)[1])
+
+
+def definition_path(spec_path, document):
+    # Page generation runs before the new formal files land on disk.
+    active, conditional = link_catalogs()
+    if Path(spec_path).stem in conditional and has_runtime_example(document):
+        active = active | conditional
+    return public_path(spec_path, active)
 
 
 def expected_files(root=ROOT, catalogs=None):
