@@ -7,13 +7,18 @@ The request and response panels use the schemas published by this API. Condition
 
 ## Billing
 
-| Input | Price unit | Price (USD) |
-| --- | --- | --- |
-| All valid inputs | Per delivered item | 0.012 |
+| Input | Price unit | Price (USD) | Minimum for a nonempty result (USD) |
+| --- | --- | --- | --- |
+| Both countries and locations are nonempty | Per delivered item | 0.6 | 0.6 |
+| company&#95;domains is nonempty | Per delivered item | 0.035 | 0.072 |
+| Any other valid request | Per delivered item | 0.012 | 0.046 |
 
+The API uses the first matching row in table order. You do not need to send company_scope.
 Execution reserves for `ceil(/input/limit / 1)` units, up to 100 units.
+For requests of at least one unit, both the quote and the amount reserved at execution equal `max(requested units × unit price, applicable minimum)`.
 Settlement uses delivered units, capped at reserved units; unused reservation is released.
-Successful delivery is charged; a normal empty result is not charged.
+For one or more delivered items, the charge is the greater of the delivered item count times the unit price and the applicable minimum.
+A normal empty result is not charged. The full reservation is released.
 
 Obtain an input-specific quote by sending the same request with `X-AISA-Cost-Mode: quote`; quoting neither executes the Task nor reserves funds. Execution reserves the estimated request charge and settles under the rules above. Use `X-AISA-Max-Price-USD` to cap the price.
 

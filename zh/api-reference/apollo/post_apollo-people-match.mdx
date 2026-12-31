@@ -1,11 +1,17 @@
 ---
 x-aisa-operation-id: "post_apollo_people_match"
 title: "人员信息补充"
-description: "使用 People Enrichment 端点丰富 1 人的数据。"
-openapi: "openapi/zh/apollo.json POST /apis/v1/apollo/people/match"
+description: "通过邮箱或人员 ID 等标识查询单个人员。"
+openapi: "openapi-public/zh/apollo.json POST /apis/v1/apollo/people/match"
 ---
 
 import McpSetup from "/snippets/zh/mcp-setup.mdx";
+
+{/* aisa-apollo-intro:start */}
+在 JSON 对象中至少提供一个标识，例如 `{"email":"person@example.org"}`。也可以在查询参数中传递标识，每个字段只传一次。检查 `person` 是否为空以确认是否匹配。将 `reveal_personal_emails` 设为 `true` 可请求可用的个人邮箱。
+
+仅支持同步查询。请省略 `webhook_url`。`reveal_phone_number`、`run_waterfall_email`、`run_waterfall_phone` 和 `poll_only` 只能省略或设为 `false`。
+{/* aisa-apollo-intro:end */}
 
 <McpSetup />
 
@@ -13,17 +19,19 @@ import McpSetup from "/snippets/zh/mcp-setup.mdx";
 
 {/* aisa-contract-details:start */}
 
+> **请求示例待验证。** 此接口的请求示例尚未在生产环境验证。静态示例用于说明请求格式，请替换为自己的参数。正式调用前，可用免费的报价模式（`X-AISA-Cost-Mode: quote`）查看预估费用。
+
 ## 请求规范
 
 - **方法与路径:** POST /apis/v1/apollo/people/match
 - **可用状态:** enabled
 - **请求 URL 模板:** `https://api.aisa.one/apis/v1/apollo/people/match`
+- **poll&#95;only:** query; 可选
 - **reveal&#95;phone&#95;number:** query; 可选
 - **run&#95;waterfall&#95;email:** query; 可选
 - **run&#95;waterfall&#95;phone:** query; 可选
-- **webhook&#95;url:** query; 可选
 
-[完整 OpenAPI 定义](https://aisa.one/docs/openapi/zh/apollo.json)
+[完整 OpenAPI 定义](https://aisa.one/docs/openapi-public/zh/apollo.json)
 
 有效请求声明（包括认证和引用的 schema）：
 
@@ -39,60 +47,47 @@ import McpSetup from "/snippets/zh/mcp-setup.mdx";
   ],
   "parameters": [
     {
-      "description": "Set to `true` to enrich the matched person with available phone numbers, including mobile numbers (default `false`). Requires `webhook_url`, because Apollo verifies phone numbers asynchronously and delivers results to the webhook after several minutes.",
-      "examples": {
-        "default": {
-          "value": false
-        }
-      },
+      "in": "query",
+      "name": "poll_only",
+      "required": false,
+      "schema": {
+        "enum": [
+          false
+        ],
+        "type": "boolean"
+      }
+    },
+    {
       "in": "query",
       "name": "reveal_phone_number",
       "required": false,
       "schema": {
-        "default": false,
+        "enum": [
+          false
+        ],
         "type": "boolean"
       }
     },
     {
-      "description": "Set to true to enable email waterfall enrichment",
-      "examples": {
-        "default": {
-          "value": false
-        }
-      },
       "in": "query",
       "name": "run_waterfall_email",
       "required": false,
       "schema": {
-        "default": false,
+        "enum": [
+          false
+        ],
         "type": "boolean"
       }
     },
     {
-      "description": "Set to true to enable phone waterfall enrichment",
-      "examples": {
-        "default": {
-          "value": false
-        }
-      },
       "in": "query",
       "name": "run_waterfall_phone",
       "required": false,
       "schema": {
-        "default": false,
+        "enum": [
+          false
+        ],
         "type": "boolean"
-      }
-    },
-    {
-      "description": "If you set the reveal_phone_number parameter to true, this parameter becomes mandatory. Otherwise, do not use this parameter. Enter the webhook URL that specifies where Apollo should send a JSON response that includes the phone number you requested. Apollo suggests testing this flow to ensure you receive the separate response with the phone number. If phone numbers are not revealed delivered to the webhook URL, try applying UTF-8 encoding to the webhook URL. Example: https://webhook.site/cc4cf44e-e047-4774-8dac-473d28474e40; https%3A%2F%2Fwebhook.site%2Fcc4cf44e-e047-4774-8dac-473d28474e40",
-      "in": "query",
-      "name": "webhook_url",
-      "required": false,
-      "schema": {
-        "format": "https_url",
-        "maxLength": 2048,
-        "minLength": 1,
-        "type": "string"
       }
     }
   ],
@@ -104,153 +99,126 @@ import McpSetup from "/snippets/zh/mcp-setup.mdx";
   "requestBody": {
     "content": {
       "application/json": {
-        "example": {
-          "domain": "apollo.io",
-          "name": "tim zheng"
-        },
         "schema": {
-          "anyOf": [
+          "additionalProperties": false,
+          "allOf": [
             {
-              "properties": {
-                "first_name": {
-                  "minLength": 1,
-                  "type": "string"
+              "anyOf": [
+                {
+                  "properties": {
+                    "domain": {}
+                  },
+                  "required": [
+                    "domain"
+                  ]
+                },
+                {
+                  "properties": {
+                    "email": {}
+                  },
+                  "required": [
+                    "email"
+                  ]
+                },
+                {
+                  "properties": {
+                    "first_name": {}
+                  },
+                  "required": [
+                    "first_name"
+                  ]
+                },
+                {
+                  "properties": {
+                    "hashed_email": {}
+                  },
+                  "required": [
+                    "hashed_email"
+                  ]
+                },
+                {
+                  "properties": {
+                    "id": {}
+                  },
+                  "required": [
+                    "id"
+                  ]
+                },
+                {
+                  "properties": {
+                    "last_name": {}
+                  },
+                  "required": [
+                    "last_name"
+                  ]
+                },
+                {
+                  "properties": {
+                    "linkedin_url": {}
+                  },
+                  "required": [
+                    "linkedin_url"
+                  ]
+                },
+                {
+                  "properties": {
+                    "name": {}
+                  },
+                  "required": [
+                    "name"
+                  ]
+                },
+                {
+                  "properties": {
+                    "organization_name": {}
+                  },
+                  "required": [
+                    "organization_name"
+                  ]
                 }
-              },
-              "required": [
-                "first_name"
-              ]
-            },
-            {
-              "properties": {
-                "last_name": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "last_name"
-              ]
-            },
-            {
-              "properties": {
-                "name": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "name"
-              ]
-            },
-            {
-              "properties": {
-                "email": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "email"
-              ]
-            },
-            {
-              "properties": {
-                "hashed_email": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "hashed_email"
-              ]
-            },
-            {
-              "properties": {
-                "organization_name": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "organization_name"
-              ]
-            },
-            {
-              "properties": {
-                "domain": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "domain"
-              ]
-            },
-            {
-              "properties": {
-                "id": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id"
-              ]
-            },
-            {
-              "properties": {
-                "linkedin_url": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "linkedin_url"
               ]
             }
           ],
-          "description": "Identify one person. Give at least one identifier; the more you supply, the likelier the match.",
-          "minProperties": 1,
           "properties": {
             "domain": {
-              "description": "The domain name for the person's employer. This can be the current employer or a previous employer. Do not include www., the @ symbol, or similar. Example: apollo.io or microsoft.com",
+              "minLength": 1,
               "type": "string"
             },
             "email": {
-              "description": "The email address of the person. Example: example@email.com",
+              "minLength": 1,
               "type": "string"
             },
             "first_name": {
-              "description": "The first name of the person. This is typically used in combination with the last_name parameter. Example: tim",
+              "minLength": 1,
               "type": "string"
             },
             "hashed_email": {
-              "description": "The hashed email of the person. The email should adhere to either the MD5 or SHA-256 hash format. Example: 8d935115b9ff4489f2d1f9249503cadf (MD5) or 97817c0c49994eb500ad0a5e7e2d8aed51977b26424d508f66e4e8887746a152 (SHA-256)",
+              "minLength": 1,
+              "pattern": "^([A-Fa-f0-9]{32}|[A-Fa-f0-9]{64})$",
               "type": "string"
             },
             "id": {
-              "description": "The Apollo ID for the person. Each person in the Apollo database is assigned a unique ID. To find IDs, call the People API Search endpoint and identify the values for person_id. Example: 587cf802f65125cad923a266",
+              "minLength": 1,
               "type": "string"
             },
             "last_name": {
-              "description": "The last name of the person. This is typically used in combination with the first_name parameter. Example: zheng",
+              "minLength": 1,
               "type": "string"
             },
             "linkedin_url": {
-              "description": "The URL for the person's LinkedIn profile. Example: http://www.linkedin.com/in/tim-zheng-677ba010",
+              "format": "http_uri",
+              "minLength": 1,
               "type": "string"
             },
             "name": {
-              "description": "The full name of the person. This will typically be a first name and last name separated by a space. If you use this parameter, you do not need to use the first_name and last_name parameters. Example: tim zheng",
+              "minLength": 1,
               "type": "string"
             },
             "organization_name": {
-              "description": "The name of the person's employer. This can be the current employer or a previous employer. Example: apollo",
+              "minLength": 1,
               "type": "string"
             },
             "reveal_personal_emails": {
-              "description": "Set to `true` to enrich the matched person with personal email addresses (default `false`). Personal emails are omitted for individuals in GDPR-regulated regions.",
               "type": "boolean"
             }
           },
@@ -274,7 +242,12 @@ import McpSetup from "/snippets/zh/mcp-setup.mdx";
 
 ## 费用与请求规则
 
-请求费用。 默认请求预估费用：$0.01975 USD。 最终费用以实际用量为准。 账户适用价格可能不同；支持报价的接口可按实际请求获取报价。
+按实际用量收费。 默认请求预估费用：$0.026 USD。 最终费用以实际用量为准。 账户适用价格可能不同；支持报价的接口可按实际请求获取报价。
 
+
+### 请求约束与用量说明
+
+- Only synchronous matching is available. Omit phone, waterfall, polling and webhook options.
+- Requests are not automatically retried after dispatch. Reuse Idempotency-Key to avoid duplicate calls.
 
 {/* aisa-contract-details:end */}

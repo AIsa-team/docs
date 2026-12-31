@@ -4,10 +4,10 @@
     "title": "AIsa Tasks",
     "version": "1",
     "x-aisa-runtime-release": {
-      "artifact_revision": "0caeab36e7bcfde9af4219769f33307cd5a083087caff7f5229da3bb742ce81e",
-      "compiler_revision": "70fe1ec824bdcf0ddeab640fc89054996e51e18d",
-      "source_digest": "521b223d02a200dc1452bc4e393a426a5a0569490d4c5ce5df8d1a32bcd6e935",
-      "generation": 24469
+      "artifact_revision": "63a81672b2757353841f2dff869179b0fb32b929b6591b502b02a00a5a52f882",
+      "compiler_revision": "d25db08c5e5e65a81d832af41d66b40fd84fa471",
+      "source_digest": "1dddf06c22af45ca44c0cba6c5d304fb01a349bf51ccc7de9867e0c4d2b1f83e",
+      "generation": 24652
     }
   },
   "servers": [
@@ -55652,7 +55652,7 @@
                 "minimum": 10,
                 "maximum": 20,
                 "default": 20,
-                "description": "最多返回的邮箱数量，取值 10 到 20（默认 20）。超出此范围的值会被拒绝。实际返回可能少于该数量，只按实际返回的邮箱计费。"
+                "description": "最多返回的邮箱数量，取值 10 到 20（默认 20）。超出此范围的值会被拒绝。实际返回可能少于该数量。"
               }
             },
             "required": [
@@ -149333,13 +149333,13 @@
           },
           "pricing": {
             "kind": "fixed_success",
-            "revision": 2,
+            "revision": 3,
             "currency": "USD",
             "unit": "successful_request",
             "tiers_micros_usd": {
-              "normal": 21600,
-              "svip": 21600,
-              "vip": 21600
+              "normal": 25200,
+              "svip": 25200,
+              "vip": 25200
             },
             "apply_plan_multiplier": false,
             "plan_policy": {
@@ -150167,7 +150167,7 @@
       "post": {
         "operationId": "task_company.list_emails",
         "summary": "列出公司邮箱",
-        "description": "列出公司域名下公开的邮箱地址，跨来源去重。结果为个人数据；已知无法投递的地址不返回，人名为占位符（例如 Jane Doe）或地址拼写的是另一个名字的记录也不返回。",
+        "description": "列出公司域名下公开的邮箱地址，跨来源去重。结果为个人数据；已知无法投递的地址不返回，人名为占位符（例如 Jane Doe）或地址拼写的是另一个名字的记录也不返回。 返回结果时，基础收费取实际交付条数乘以单价与最低收费中的较高者。最低收费见 pricing.minimum_micros_usd，单位为百万分之一美元。返回零条免费。",
         "tags": [
           "任务"
         ],
@@ -150235,7 +150235,7 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 1,
+            "revision": 2,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
@@ -150243,6 +150243,7 @@
               "svip": 8400,
               "vip": 8400
             },
+            "minimum_micros_usd": 67000,
             "apply_plan_multiplier": false,
             "plan_policy": {
               "version": "e70a0959cd1b93b84ae16dffd7a538273ddb9c1d46277b82823c37ff1b6bc0fb",
@@ -152556,7 +152557,7 @@
       "post": {
         "operationId": "task_people.find_profile_url",
         "summary": "查找个人 LinkedIn 主页",
-        "description": "根据邮箱地址，或根据姓名、职位与公司信息查找某人的规范化个人 LinkedIn 主页 URL。公司主页或非个人档案链接不会算作命中。",
+        "description": "使用邮箱、姓名加公司或职位加公司查找个人 LinkedIn 主页。邮箱优先，每次最多查询一个来源。公司主页或非个人档案链接不会算作命中。",
         "tags": [
           "任务"
         ],
@@ -152604,7 +152605,7 @@
         "x-aisa-task": {
           "version": 1,
           "status": "beta",
-          "strategy": "waterfall",
+          "strategy": "waterfall+custom",
           "billing": {
             "mode": "fixed"
           },
@@ -152864,7 +152865,7 @@
       "post": {
         "operationId": "task_people.search",
         "summary": "按职位、公司、职级或地区搜索人员",
-        "description": "按职位、职级、部门、公司、国家地区或关键词搜索专业人员，跨来源去重合并并返回不超过 limit 条记录。每个参与调用的来源都必须支持全部请求的筛选条件。",
+        "description": "按职位、职级、部门、公司、国家地区或关键词搜索专业人员，跨来源去重合并并返回不超过 limit 条记录。每个参与调用的来源都必须支持全部请求的筛选条件。 返回结果时，基础收费取实际交付条数乘以单价与所选输入值的最低收费中的较高者。各输入值的最低收费见 pricing.price_by.minimum_micros_usd，单位为百万分之一美元。未设最低收费的输入值按实际条数计价，返回零条免费。 系统按顺序自动选择第一个匹配的 company_scope 档位。countries 和 locations 非空时使用 precise_location。company_domains 非空时使用 with_domains。其他有效请求使用 without_domains。",
         "tags": [
           "任务"
         ],
@@ -152920,13 +152921,38 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 2,
+            "revision": 4,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
               "normal": 12000,
               "svip": 12000,
               "vip": 12000
+            },
+            "price_by": {
+              "input": "company_scope",
+              "values": {
+                "precise_location": {
+                  "normal": 600000,
+                  "svip": 600000,
+                  "vip": 600000
+                },
+                "with_domains": {
+                  "normal": 35000,
+                  "svip": 35000,
+                  "vip": 35000
+                },
+                "without_domains": {
+                  "normal": 12000,
+                  "svip": 12000,
+                  "vip": 12000
+                }
+              },
+              "minimum_micros_usd": {
+                "precise_location": 600000,
+                "with_domains": 72000,
+                "without_domains": 46000
+              }
             },
             "apply_plan_multiplier": false,
             "plan_policy": {
@@ -157209,7 +157235,7 @@
       "post": {
         "operationId": "task_social.search_posts",
         "summary": "按关键词搜索社媒帖子",
-        "description": "需要 TikTok、YouTube、X、Reddit、Instagram（Reels）、Threads、Pinterest（Pin）、Rumble（视频）、LinkedIn、知乎（回答和文章，正文为摘要）或小红书（笔记）上与关键词匹配的公开帖子或视频，以及作者、正文、时间和互动数据时使用。每次返回一页（最多 limit 条）；翻页时将上一次返回的 next_cursor 作为 cursor 传入，并保持相同的 platform 和 query。最后一页或来源不支持继续翻页时 next_cursor 为 null。",
+        "description": "需要 TikTok、YouTube、X、Reddit、Instagram（Reels）、Threads、Pinterest（Pin）、Rumble（视频）、LinkedIn、知乎（回答和文章，正文为摘要）或小红书（笔记）上与关键词匹配的公开帖子或视频，以及作者、正文、时间和互动数据时使用。每次返回一页（最多 limit 条）；翻页时将上一次返回的 next_cursor 作为 cursor 传入，并保持相同的 platform 和 query。最后一页或来源不支持继续翻页时 next_cursor 为 null。 返回结果时，基础收费取实际交付条数乘以单价与所选输入值的最低收费中的较高者。各输入值的最低收费见 pricing.price_by.minimum_micros_usd，单位为百万分之一美元。未设最低收费的输入值按实际条数计价，返回零条免费。",
         "tags": [
           "任务"
         ],
@@ -157297,7 +157323,7 @@
           },
           "pricing": {
             "kind": "per_unit",
-            "revision": 8,
+            "revision": 9,
             "currency": "USD",
             "unit": "delivered_item",
             "tiers_micros_usd": {
@@ -157363,6 +157389,16 @@
                   "svip": 200,
                   "vip": 200
                 }
+              },
+              "minimum_micros_usd": {
+                "instagram": 34000,
+                "linkedin": 151000,
+                "pinterest": 38000,
+                "reddit": 29000,
+                "rumble": 45000,
+                "tiktok": 29000,
+                "x": 62000,
+                "youtube": 31000
               }
             },
             "apply_plan_multiplier": true,
