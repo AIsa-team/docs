@@ -30,11 +30,24 @@ def field(detail, name):
     return next((f.get("selector") or f["name"] for f in detail.get("input", []) if f.get("name") == name), name)
 
 
-def price_selection_sort_key(item):
-    key = item[0]
+def price_selection_sort_key(key):
     if isinstance(key, str) and key.isdigit():
         return (0, int(key), key)
     return (1, 0, str(key))
+
+
+def people_search_conditions(detail, price_by, zh):
+    if detail.get("task_id") != "people.search" or price_by.get("input") != "company_scope":
+        return {}
+    values = set(price_by["values"])
+    if values not in ({"with_domains", "without_domains"}, {"precise_location", "with_domains", "without_domains"}):
+        return {}
+    conditions = {}
+    if "precise_location" in values:
+        conditions["precise_location"] = ("countries 和 locations 均非空" if zh else "Both countries and locations are nonempty")
+    conditions["with_domains"] = ("company_domains 非空" if zh else "company_domains is nonempty")
+    conditions["without_domains"] = "其他有效请求" if zh else "Any other valid request"
+    return conditions
 
 
 def pricing_markdown(detail, language):
@@ -57,14 +70,25 @@ def pricing_markdown(detail, language):
     }
     price_by = p.get("price_by")
     rows, scale = [], None
+    minimum = integer(p.get("minimum_micros_usd", 0))
+    if minimum and (kind != "per_unit" or price_by is not None):
+        raise ValueError("A global Task minimum requires per-unit pricing without a price selector")
+    minimums, conditions = {}, {}
     if price_by is not None:
         if not isinstance(price_by, dict) or not isinstance(price_by.get("values"), dict) or not price_by["values"]:
             raise ValueError("Invalid Task parameter prices")
         selector = field(detail, price_by.get("input"))
-        for value, rates in sorted(price_by["values"].items(), key=price_selection_sort_key):
+        values = price_by["values"]
+        minimums = price_by.get("minimum_micros_usd", {})
+        if not isinstance(minimums, dict) or (minimums and kind != "per_unit") or not minimums.keys() <= values.keys():
+            raise ValueError("Invalid Task minimum for a price selection")
+        for amount in minimums.values():
+            integer(amount, positive=True)
+        conditions = people_search_conditions(detail, price_by, zh)
+        for value in conditions or sorted(values, key=price_selection_sort_key):
             if not isinstance(value, str) or not value:
                 raise ValueError("Invalid Task price selection")
-            rows.append((f"{selector} = {value}", tiers(rates), value))
+            rows.append((conditions.get(value, f"{selector} = {value}"), tiers(values[value]), value))
         fallback = price_by.get("unknown_uses_default_tiers", False)
         if type(fallback) is not bool:
             raise ValueError("Invalid Task price fallback")
@@ -83,7 +107,12 @@ def pricing_markdown(detail, language):
     else:
         rows.append(("所有有效输入" if zh else "All valid inputs", base, None))
     headers = ["输入", "计价单位", "价格 (USD)"] if zh else ["Input", "Price unit", "Price (USD)"]
-    lines = ["| " + " | ".join(headers) + " |", "| --- | --- | --- |"]
+    if minimum or minimums:
+        if unit == "delivered_item":
+            headers.append("非空最低收费 (USD)" if zh else "Minimum for a nonempty result (USD)")
+        else:
+            headers.append("最低收费 (USD)" if zh else "Minimum charge (USD)")
+    lines = ["| " + " | ".join(headers) + " |", "|" + " --- |" * len(headers)]
     for selection, rates, value in rows:
         amounts = set(rates.values())
         if len(amounts) != 1:
@@ -92,9 +121,15 @@ def pricing_markdown(detail, language):
         if scale and value in scale["values"]:
             label = (f"每 {scale['unit_size']} 个请求单位" if zh else f"Per {scale['unit_size']} requested units")
         selection = safe(re.sub(r"[\r\n]+", " ", selection))
-        lines.append("| " + " | ".join([selection, label, usd(amounts.pop())]) + " |")
+        cells = [selection, label, usd(amounts.pop())]
+        if minimum or minimums:
+            cells.append(usd(minimum or minimums.get(value, 0)))
+        lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
-    if price_by and not price_by.get("unknown_uses_default_tiers", False):
+    if conditions:
+        lines.append("系统按表中顺序自动选择第一个匹配的档位。请求中无需传入 company_scope。" if zh else
+                     "The API uses the first matching row in table order. You do not need to send company_scope.")
+    elif price_by and not price_by.get("unknown_uses_default_tiers", False):
         lines.append("仅表内参数值有价格；未列出的值不会回退到基础价格。" if zh else
                      "Only the listed values are priced; other values do not fall back to the catalog base price.")
     if kind == "per_unit":
@@ -110,12 +145,24 @@ def pricing_markdown(detail, language):
         reserved_units = code(f"ceil({estimate} / {size})")
         if zh:
             lines.append(f"执行时按 {reserved_units} 个单位预扣，最多 {maximum} 个单位。")
+        else:
+            lines.append(f"Execution reserves for {reserved_units} units, up to {maximum} units.")
+        if minimum or minimums:
+            lines.append("请求至少一个单位时，报价和执行时的预扣金额均为 `max(请求单位数 × 单价, 适用最低收费)`。" if zh else
+                         "For requests of at least one unit, both the quote and the amount reserved at execution equal `max(requested units × unit price, applicable minimum)`.")
+        if zh:
             lines.append("按实际交付数量结算，上限为预扣数量；未使用的预扣金额释放。" if settlement == "delivered_units" else
                          "成功请求按请求单位数量结算，不按实际交付条数结算。")
         else:
-            lines.append(f"Execution reserves for {reserved_units} units, up to {maximum} units.")
             lines.append("Settlement uses delivered units, capped at reserved units; unused reservation is released." if settlement == "delivered_units" else
                          "A successful request settles the requested units, rather than the number of delivered items.")
+    if minimum or minimums:
+        if unit == "delivered_item":
+            lines.append("交付至少一条时，按实际交付条数乘以单价与适用最低收费中的较高者结算。" if zh else
+                         "For one or more delivered items, the charge is the greater of the delivered item count times the unit price and the applicable minimum.")
+        else:
+            lines.append("成功请求按请求单位数乘以单价与该档最低收费中的较高者结算。" if zh else
+                         "A successful request costs the greater of the requested unit count times the unit price and the applicable minimum.")
     if scale:
         quantity = field(detail, scale["input"])
         rounding = usd(scale["round_up_micros_usd"])
@@ -125,7 +172,10 @@ def pricing_markdown(detail, language):
             lines.append(f"对于 {values}：请求价格 = {formula}，总额向上取整到 USD {rounding} 的倍数；请求数量上限 {scale['max_quantity']}。成功返回较少结果仍按请求数量计价。")
         else:
             lines.append(f"For {values}: request price = {formula}, rounded up once to a multiple of USD {rounding}; maximum requested quantity {scale['max_quantity']}. A successful partial result still charges the requested size.")
-    lines.append("成功交付才收费；正常查空不收费。" if zh else "Successful delivery is charged; a normal empty result is not charged.")
+    if minimum or minimums:
+        lines.append("正常查空不收费，预扣金额全额释放。" if zh else "A normal empty result is not charged. The full reservation is released.")
+    else:
+        lines.append("成功交付才收费；正常查空不收费。" if zh else "Successful delivery is charged; a normal empty result is not charged.")
     policy = p.get("plan_policy")
     if not isinstance(policy, dict):
         raise ValueError("Missing Task plan policy")
