@@ -186,7 +186,7 @@ class WorkflowTests(unittest.TestCase):
         self.trigger = self.workflow.get('on', self.workflow.get(True))
 
     def test_ticks_every_ten_minutes_and_queues_instead_of_cancelling(self):
-        self.assertEqual(self.trigger['schedule'], [{'cron': '*/10 * * * *'}])
+        self.assertEqual(self.trigger['schedule'], [{'cron': '3-59/10 * * * *'}])
         self.assertEqual(self.workflow['concurrency'], {
             'group': "${{ github.ref == 'refs/heads/main' && 'pull-openapi' || format('pull-openapi-{0}', github.ref) }}",
             'cancel-in-progress': False})
